@@ -12,6 +12,10 @@ endif()
 
 add_compile_options(-Wall -Wextra)
 
+# Регистрация тестов должна идти ДО add_subdirectory,
+# иначе add_test из подкаталогов не попадают в ctest.
+enable_testing()
+
 # Общая библиотека протокола/утилит (реализует Lead)
 add_subdirectory(common)
 
@@ -30,5 +34,3 @@ if(MAZE_BUILD_CLIENT)
 endif()
 
 add_subdirectory(bot)
-
-enable_testing()
