@@ -1,0 +1,21 @@
+# Сборка
+build/
+build-*/
+out/
+
+# Данные времени выполнения (создаёт сервер)
+data/
+
+# Артефакты
+*.o
+*.a
+*.so
+compile_commands.json
+.cache/
+
+# Скриншоты самотеста
+*.png
+
+# IDE
+.vscode/
+.idea/
