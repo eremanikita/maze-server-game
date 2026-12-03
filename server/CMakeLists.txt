@@ -41,3 +41,8 @@ add_test(NAME server COMMAND maze_server_tests)
 add_executable(maze_server_data_tests tests/test_data.cpp)
 target_link_libraries(maze_server_data_tests PRIVATE maze_serverdata)
 add_test(NAME server_data COMMAND maze_server_data_tests)
+
+# Юнит-тесты логики соединения (rate limit INPUT).
+add_executable(maze_room_tests tests/test_connection.cpp)
+target_link_libraries(maze_room_tests PRIVATE maze_room)
+add_test(NAME server_room COMMAND maze_room_tests)
