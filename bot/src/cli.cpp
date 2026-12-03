@@ -39,7 +39,8 @@ std::string usage_text() {
       "  --udp-port PORT     UDP-порт сервера (по умолчанию равен --port)\n"
       "  --nick НИК          ник игрока, обязателен (2..64 байта UTF-8)\n"
       "  --action ДЕЙСТВИЕ   create (по умолчанию) или join\n"
-      "  --room-id ID        id комнаты, обязателен при --action join\n"
+      "  --room-id ID        id комнаты при --action join; без него — авто-подбор\n"
+      "                      первой комнаты со свободным слотом из LOBBY_SYNC\n"
       "  --spectator         войти зрителем (без отправки INPUT)\n"
       "  --rounds N          сыграть N раундов и выйти (по умолчанию 3)\n"
       "  --timeout-sec SEC   общий таймаут работы в секундах (по умолчанию 120)\n"
@@ -138,10 +139,7 @@ bool parse_options(int argc, char** argv, Options& out, std::string& err, bool& 
     err = "--nick: длина должна быть 2..64 байт UTF-8";
     return false;
   }
-  if (out.action == Action::Join && out.roomId == 0) {
-    err = "при --action join нужен --room-id";
-    return false;
-  }
+  // --action join без --room-id (или с 0) — авто-подбор комнаты по LOBBY_SYNC.
   return true;
 }
 

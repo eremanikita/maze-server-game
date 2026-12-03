@@ -14,7 +14,7 @@ struct Options {
   uint16_t udpPort = 1337;     // UDP-порт сервера (по умолчанию = TCP-порту)
   std::string nick;            // ник игрока, обязателен (2..64 байта UTF-8)
   Action action = Action::Create;
-  uint32_t roomId = 0;         // требуется при --action join
+  uint32_t roomId = 0;         // при join: 0 — авто-подбор по LOBBY_SYNC
   bool spectator = false;      // вход зрителем (без INPUT)
   int rounds = 3;              // сколько раундов сыграть до выхода
   int timeoutSec = 120;        // общий таймаут работы бота

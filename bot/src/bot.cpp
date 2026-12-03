@@ -81,15 +81,41 @@ bool Bot::connect_and_hello() {
 }
 
 bool Bot::enter_room() {
-  // Создание комнаты: название = ник + "-room" (в пределах лимита 32 байта).
+  uint32_t join_room = opt_.roomId;
+
+  // Авто-режим: join без --room-id — первая комната из LOBBY_SYNC
+  // со свободным слотом игрока (предпочитаем WAITING).
+  if (opt_.action == Action::Join && join_room == 0) {
+    if (!send_frame(maze::Msg::RefreshLobby, {})) return false;
+    if (!pump_until([this] { return lobby_synced_; }, 3000)) {
+      fatal_ = "LOBBY_SYNC не получен — не из чего выбирать комнату";
+      return false;
+    }
+    const maze::RoomInfo* best = nullptr;
+    for (const auto& r : lobby_rooms_) {
+      if (r.players.size() >= maze::cfg::MAX_PLAYERS_ROOM) continue;
+      if (best == nullptr) best = &r;
+      if (r.state == static_cast<uint8_t>(maze::RoomState::Waiting)) {
+        best = &r;
+        break;   // WAITING-комната — идеальный вариант
+      }
+    }
+    if (best == nullptr) {
+      fatal_ = "авто-подбор: нет комнат со свободным слотом игрока";
+      return false;
+    }
+    join_room = best->id;
+  }
+
   if (opt_.action == Action::Create) {
+    // Создание комнаты: название = ник + "-room" (в пределах лимита 32 байта).
     std::string name = opt_.nick + "-room";
     if (name.size() > maze::cfg::MAX_ROOM_NAME) name.resize(maze::cfg::MAX_ROOM_NAME);
     if (!send_frame(maze::Msg::CreateRoom, maze::encode(maze::MCreateRoom{name}))) return false;
   } else {
     const uint8_t role = opt_.spectator ? static_cast<uint8_t>(maze::Role::Spectator)
                                         : static_cast<uint8_t>(maze::Role::Player);
-    if (!send_frame(maze::Msg::JoinRoom, maze::encode(maze::MJoinRoom{opt_.roomId, role})))
+    if (!send_frame(maze::Msg::JoinRoom, maze::encode(maze::MJoinRoom{join_room, role})))
       return false;
   }
 
@@ -113,6 +139,7 @@ bool Bot::enter_room() {
 
 void Bot::send_udp_bind() {
   last_bind_ = now();
+  ++bind_attempts_;
   const maze::Buffer dg = maze::dgram(maze::Msg::UdpBind, maze::encode(maze::MUdpBind{token_}));
   std::string err;
   if (!maze::net::udp_send(udp_fd_, dg.data(), dg.size(), opt_.host, opt_.udpPort, err))
@@ -148,8 +175,13 @@ void Bot::main_loop() {
 }
 
 void Bot::periodic() {
-  // Повтор UDP_BIND, пока не пришёл первый STATE (потеря датаграммы не критична).
-  if (!first_state_ && udp_fd_ >= 0 && ms_since(last_bind_) >= 2000) send_udp_bind();
+  // Повтор UDP_BIND, пока не пришёл первый STATE. Ограничиваем число попыток
+  // (5 с момента ROUND_START), чтобы не спамить серверу, пока комната ждёт
+  // второго игрока и STATE заведомо не придёт.
+  if (!first_state_ && udp_fd_ >= 0 && bind_attempts_ < 5
+      && ms_since(last_bind_) >= 2000) {
+    send_udp_bind();
+  }
 
   if (in_round_ && !opt_.spectator) {
     // INPUT 30 Гц — только в фазе «гонка».
@@ -321,6 +353,14 @@ void Bot::handle_frame(const maze::Frame& f) {
       if (maze::decode(p, n, m)) logf("ACHIEVEMENT id=%s\n", m.id.c_str());
       break;
     }
+    case maze::Msg::LobbySync: {
+      maze::MLobbySync m;
+      if (maze::decode(p, n, m)) {
+        lobby_rooms_ = std::move(m.rooms);
+        lobby_synced_ = true;
+      }
+      break;
+    }
     case maze::Msg::Bye: {
       maze::MBye m;
       if (maze::decode(p, n, m)) {
@@ -413,6 +453,7 @@ void Bot::on_round_start(const maze::MRoundStart& m) {
   }
 
   stand_replans_ = 0;
+  bind_attempts_ = 0;    // новый раунд — новый бюджет повторов UDP_BIND
   last_replan_ = now();
   last_input_ = now();
   last_state_log_ = now();
@@ -511,14 +552,13 @@ void Bot::send_input_tick() {
       else last_replan_ = Time{};   // нас вытолкнули с пути — форсируем репланировку
     }
 
-    // Цель — центр следующей клетки пути.
-    if (path_.size() >= 2) {
-      const maze::Cell tgt = path_[1];
-      const int tx = tgt.x * 100 + 50;
-      const int ty = tgt.y * 100 + 50;
-      in.dx = static_cast<int8_t>((tx > own_x_) - (tx < own_x_));
-      in.dy = static_cast<int8_t>((ty > own_y_) - (ty < own_y_));
-    }
+    // Цель — центр следующей клетки пути; если клетка одна (мы в ней),
+    // двигаемся к её центру — у клетки выхода это условие победы.
+    const maze::Cell tgt = path_[path_.size() >= 2 ? 1 : 0];
+    const int tx = tgt.x * 100 + 50;
+    const int ty = tgt.y * 100 + 50;
+    in.dx = static_cast<int8_t>((tx > own_x_) - (tx < own_x_));
+    in.dy = static_cast<int8_t>((ty > own_y_) - (ty < own_y_));
 
     // Возле центра клетки выхода останавливаемся: победу фиксирует сервер.
     const int ex = exit_cell_.x * 100 + 50;

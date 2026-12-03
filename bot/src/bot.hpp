@@ -79,6 +79,10 @@ class Bot {
   // Состав комнаты: слот (порядок в списках) → id игрока.
   std::vector<uint32_t> slot_ids_;
 
+  // Снимок лобби из последнего LOBBY_SYNC (для авто-подбора комнаты).
+  std::vector<maze::RoomInfo> lobby_rooms_;
+  bool lobby_synced_ = false;
+
   // ---------- состояние раунда ----------
   bool in_round_ = false;
   uint32_t current_round_ = 0;
@@ -101,7 +105,8 @@ class Bot {
   Time round_end_at_;         // момент последнего ROUND_END (пауза перед выходом)
   Time leave_at_;             // момент отправки LEAVE_ROOM
   bool leave_sent_ = false;
-  bool first_state_ = false;  // пришёл хоть один STATE (UDP_BIND до servers дошёл)
+  bool first_state_ = false;  // пришёл хоть один STATE (UDP_BIND дошёл)
+  int bind_attempts_ = 0;     // попыток UDP_BIND с последнего ROUND_START
 
   // ---------- завершение ----------
   bool finish_requested_ = false;  // сыграно --rounds, выходим
