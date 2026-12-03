@@ -75,7 +75,9 @@ void App::setStatus(const std::string& text, bool isError) {
 
 void App::switchScreen(ScreenId id) {
   if (pendingSwitch_ && pendingScreen_ == id) return;   // уже запрошена та же
-  if (!pendingSwitch_ && currentScreen_ == id) return;  // уже на этом экране
+  // «уже на этом экране» проверяем только при живом объекте экрана:
+  // в начале currentScreen_ == Connect, но сам экран ещё не создан.
+  if (!pendingSwitch_ && screen_ && currentScreen_ == id) return;
   pendingScreen_ = id;
   pendingSwitch_ = true;
 }
@@ -113,18 +115,16 @@ int App::run() {
   // Дедлайн с запасом на реальную скорость отрисовки (60 кадров/с).
   selftestDeadline_ = 15.0 + selftestNeed_ / 50.0;
 
-  if (selftest_) {
-    if (opts_.host.empty()) {
-      // Офлайн-рендер: синтетический раунд, N кадров, скриншот, выход 0.
-      offline_ = true;
-      setupOfflineRound();
-      switchScreen(ScreenId::Game);
-      applySwitch();
-    } else {
-      // Сетевой самотест: подключаемся сразу, WELCOME переведёт в лобби.
-      requestConnect(opts_.host, opts_.port, opts_.udpPort,
-                     opts_.nick.empty() ? std::string("selftester") : opts_.nick);
-    }
+  if (selftest_ && opts_.host.empty()) {
+    // Офлайн-рендер: синтетический раунд, N кадров, скриншот, выход 0.
+    offline_ = true;
+    setupOfflineRound();
+    switchScreen(ScreenId::Game);
+    applySwitch();
+  } else {
+    // Интерактивный запуск и сетевой самотест начинаются с экрана
+    // подключения: при заданном --host он подключится автоматически.
+    switchScreen(ScreenId::Connect);
   }
 
   while (window_.isOpen()) {
@@ -138,7 +138,7 @@ int App::run() {
     }
     if (!window_.isOpen()) break;
 
-    float dt = frameClock_.restart().asSeconds();
+      float dt = frameClock_.restart().asSeconds();
     if (dt > 0.05f) dt = 0.05f;   // защита от скачков после лагов
     update(dt);
 
