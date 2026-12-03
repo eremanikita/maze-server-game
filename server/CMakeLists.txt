@@ -28,6 +28,11 @@ add_library(maze_room STATIC src/connection.cpp src/room.cpp)
 target_include_directories(maze_room PUBLIC ${SRV_INC})
 target_link_libraries(maze_room PUBLIC maze_gamecore maze_common)
 
+# Сам сервер: event loop, роутинг, тик 30 Гц.
+add_executable(maze_server src/main.cpp src/game_server.cpp)
+target_include_directories(maze_server PRIVATE ${SRV_INC})
+target_link_libraries(maze_server PRIVATE maze_room maze_gamecore maze_serverdata)
+
 # Юнит-тесты (plain assert, сети не требуют).
 add_executable(maze_server_tests tests/test_game_core.cpp)
 target_link_libraries(maze_server_tests PRIVATE maze_gamecore)
