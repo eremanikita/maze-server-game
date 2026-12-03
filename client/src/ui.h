@@ -37,7 +37,15 @@ sf::Text labelCentered(sf::RenderTarget& rt, const sf::Font& font,
                        sf::Text::Style style = sf::Text::Regular);
 
 // ---------- Панели ----------
-// Панель: полупрозрачный фон, рамка, заголовок с акцентной чертой под ним.
+// Скруглённый прямоугольник (веер треугольников по контуру с дугами):
+// одна геометрия — ровная полупрозрачность без наложений. borderT > 0 —
+// рамка толщиной borderT цветом border.
+void drawRoundRect(sf::RenderTarget& rt, float x, float y, float w, float h,
+                   float radius, const sf::Color& fill,
+                   const sf::Color& border = sf::Color::Transparent,
+                   float borderT = 0);
+
+// Панель: скруглённый фон с рамкой, заголовок с акцентной чертой под ним.
 void drawPanel(sf::RenderTarget& rt, const sf::Font& font, float x, float y,
                float w, float h, const std::string& title);
 
@@ -48,6 +56,11 @@ void drawHLine(sf::RenderTarget& rt, float x, float y, float w,
 // Бейдж: цветная точка + короткая подпись (состояния, счётчики).
 void drawBadge(sf::RenderTarget& rt, const sf::Font& font, float x, float y,
                const sf::Color& color, const std::string& text);
+
+// Подсказка-«чип»: скруглённая пилюля с клавишей + пояснение.
+// Возвращает ширину (зазор включён) для последовательной раскладки.
+float drawKeyHint(sf::RenderTarget& rt, const sf::Font& font, float x, float y,
+                  const std::string& key, const std::string& desc);
 
 // ---------- Ввод ----------
 // Однострочный редактор текста: TextEntered/Backspace, лимит байтов.

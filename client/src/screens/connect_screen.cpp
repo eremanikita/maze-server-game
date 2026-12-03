@@ -132,12 +132,9 @@ void ConnectScreen::draw(sf::RenderTarget& rt) {
     const bool active = (i == field_);
     rt.draw(ui::label(font, kFieldNames[i], 14, active ? ui::kAccent : ui::kTextDim,
                       cardX + 24, y));
-    sf::RectangleShape box(sf::Vector2f(cardW - 48, 36));
-    box.setPosition(sf::Vector2f(cardX + 24, y + 22));
-    box.setFillColor(sf::Color(16, 19, 28));
-    box.setOutlineThickness(active ? 2 : 1);
-    box.setOutlineColor(active ? ui::kAccent : ui::kPanelBorder);
-    rt.draw(box);
+    ui::drawRoundRect(rt, cardX + 24, y + 22, cardW - 48, 36, 8,
+                      sf::Color(16, 19, 28),
+                      active ? ui::kAccent : ui::kPanelBorder, active ? 2 : 1);
     const std::string shown = *values[i] + (active && std::fmod(blink_, 1.0) < 0.5 ? "_" : "");
     rt.draw(ui::label(font, shown.empty() ? std::string(" ") : shown, 17,
                       active ? ui::kText : ui::kTextDim, cardX + 36, y + 28));
@@ -145,8 +142,10 @@ void ConnectScreen::draw(sf::RenderTarget& rt) {
   }
 
   // Подсказки и статус.
-  rt.draw(ui::label(font, "Tab/↑↓ — поле    Enter — подключиться    Esc — выход", 14,
-                    ui::kTextDim, cardX + 24, 492));
+  float hx = cardX + 24;
+  hx += ui::drawKeyHint(rt, font, hx, 492, "Tab", "поле");
+  hx += ui::drawKeyHint(rt, font, hx, 492, "Enter", "подключиться");
+  hx += ui::drawKeyHint(rt, font, hx, 492, "Esc", "выход");
   const auto& opts = app_.options();
   if (!opts.login.empty()) {
     rt.draw(ui::label(font, "Авторизация: " + opts.login, 13, ui::kGood, cardX + 24, 516));

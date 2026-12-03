@@ -144,13 +144,9 @@ void LobbyScreen::draw(sf::RenderTarget& rt) {
   drawSidePanel(rt, font);
   if (createMode_) drawRoomDialog(rt, font);
   if (chatMode_) {
-    // Строка ввода чата внизу левой части.
-    sf::RectangleShape bg(sf::Vector2f(App::FIELD_W - 16, 30));
-    bg.setPosition(sf::Vector2f(8, App::WINDOW_H - 62));
-    bg.setFillColor(sf::Color(16, 18, 24, 235));
-    bg.setOutlineThickness(1);
-    bg.setOutlineColor(sf::Color(90, 96, 130));
-    rt.draw(bg);
+    // Строка ввода чата внизу левой части — скруглённая.
+    ui::drawRoundRect(rt, 8, App::WINDOW_H - 62, App::FIELD_W - 16, 30, 8,
+                      sf::Color(16, 19, 28, 240), ui::kAccent, 2);
     const bool cursor = std::fmod(blink_, 1.0) < 0.5;
     rt.draw(ui::label(font, "› " + chatInput_.text + (cursor ? "_" : ""), 15,
                       sf::Color(230, 232, 240), 16, App::WINDOW_H - 56));
@@ -186,13 +182,10 @@ void LobbyScreen::drawRooms(sf::RenderTarget& rt, const sf::Font& font) {
     const auto& room = rooms[i];
     const bool sel = static_cast<int>(i) == selected_;
 
-    // Карточка комнаты: фон + рамка (выбранная — акцентная).
-    sf::RectangleShape card(sf::Vector2f(App::FIELD_W - 32, 46));
-    card.setPosition(sf::Vector2f(16, y - 4));
-    card.setFillColor(sel ? sf::Color(38, 46, 70, 245) : sf::Color(26, 30, 46, 200));
-    card.setOutlineThickness(sel ? 2 : 1);
-    card.setOutlineColor(sel ? ui::kAccent : ui::kPanelBorder);
-    rt.draw(card);
+    // Карточка комнаты: скруглённый фон + рамка (выбранная — акцентная).
+    ui::drawRoundRect(rt, 16, y - 4, App::FIELD_W - 32, 46, 9,
+                      sel ? sf::Color(38, 46, 70, 245) : sf::Color(26, 30, 46, 200),
+                      sel ? ui::kAccent : ui::kPanelBorder, sel ? 2 : 1);
 
     // Состояние — цветной бейдж.
     sf::Color stateColor = ui::kTextDim;
@@ -234,13 +227,18 @@ void LobbyScreen::drawRooms(sf::RenderTarget& rt, const sf::Font& font) {
     y += 54;
   }
 
-  // Подсказки управления.
-  const float hintY = App::WINDOW_H - 134;
+  // Подсказки управления — чипы с клавишами, два ряда.
+  const float hintY = App::WINDOW_H - 138;
   ui::drawHLine(rt, 16, hintY - 14, App::FIELD_W - 32);
-  rt.draw(ui::label(font,
-                    "↑↓ — выбор    Enter — войти    S — зрителем    C — создать\n"
-                    "T — чат    F2 — обновить    Esc — отключиться",
-                    13, ui::kTextDim, 16, hintY));
+  float hx = 16;
+  hx += ui::drawKeyHint(rt, font, hx, hintY, "↑↓", "выбор");
+  hx += ui::drawKeyHint(rt, font, hx, hintY, "Enter", "войти");
+  hx += ui::drawKeyHint(rt, font, hx, hintY, "S", "зрителем");
+  hx += ui::drawKeyHint(rt, font, hx, hintY, "C", "создать");
+  hx = 16;
+  hx += ui::drawKeyHint(rt, font, hx, hintY + 26, "T", "чат");
+  hx += ui::drawKeyHint(rt, font, hx, hintY + 26, "F2", "обновить");
+  hx += ui::drawKeyHint(rt, font, hx, hintY + 26, "Esc", "отключиться");
 }
 
 void LobbyScreen::drawSidePanel(sf::RenderTarget& rt, const sf::Font& font) {
@@ -298,12 +296,8 @@ void LobbyScreen::drawRoomDialog(sf::RenderTarget& rt, const sf::Font& font) {
 
   const float boxW = 420, boxH = 130;
   const float bx = (App::WINDOW_W - boxW) / 2, by = (App::WINDOW_H - boxH) / 2;
-  sf::RectangleShape box(sf::Vector2f(boxW, boxH));
-  box.setPosition(sf::Vector2f(bx, by));
-  box.setFillColor(sf::Color(24, 26, 34));
-  box.setOutlineThickness(2);
-  box.setOutlineColor(sf::Color(110, 160, 230));
-  rt.draw(box);
+  ui::drawRoundRect(rt, bx, by, boxW, boxH, 14, sf::Color(24, 28, 42, 250),
+                    ui::kAccent, 2);
 
   rt.draw(ui::label(font, "Название новой комнаты", 17, sf::Color(235, 238, 245),
                     bx + 16, by + 14));

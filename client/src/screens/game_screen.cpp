@@ -196,13 +196,15 @@ void GameScreen::drawPanel(sf::RenderTarget& rt, const sf::Font& font, const Ses
   }
 
   // Подсказки управления.
-  const float hintY = App::WINDOW_H - 152;
+  const float hintY = App::WINDOW_H - 150;
   ui::drawHLine(rt, px + 12, hintY - 14, pw - 24);
-  line("WASD/стрелки — движение", hintY, 13, ui::kTextDim);
-  line("T — чат комнаты", hintY + 18, 13, ui::kTextDim);
-  line("Esc — покинуть комнату", hintY + 36, 13, ui::kTextDim);
+  float hx = px + 12;
+  hx += ui::drawKeyHint(rt, font, hx, hintY, "WASD", "движение");
+  hx += ui::drawKeyHint(rt, font, hx, hintY, "T", "чат");
+  hx = px + 12;
+  hx += ui::drawKeyHint(rt, font, hx, hintY + 26, "Esc", "покинуть");
   if (s.role == maze::Role::Spectator) {
-    line("Вы зритель: управление отключено", hintY + 54, 13, ui::kWarn);
+    line("Вы зритель: управление отключено", hintY + 56, 13, ui::kWarn);
   }
 }
 
@@ -216,13 +218,8 @@ void GameScreen::drawCountdown(sf::RenderTarget& rt, const sf::Font& font,
   const int sec = static_cast<int>((remain + 999) / 1000);   // 3, 2, 1
 
   // Полупрозрачная подложка под цифрой.
-  sf::RectangleShape plate(sf::Vector2f(240, 240));
-  plate.setOrigin(sf::Vector2f(120, 120));
-  plate.setPosition(sf::Vector2f(App::FIELD_W / 2, App::WINDOW_H / 2 - 10));
-  plate.setFillColor(sf::Color(14, 16, 24, 150));
-  plate.setOutlineThickness(1);
-  plate.setOutlineColor(ui::kPanelBorder);
-  rt.draw(plate);
+  ui::drawRoundRect(rt, App::FIELD_W / 2 - 120, App::WINDOW_H / 2 - 130, 240, 240, 20,
+                    sf::Color(14, 16, 24, 150), ui::kPanelBorder, 1);
 
   const float pulse = 1.0f + 0.12f * std::sin(blink_ * 6.0f);
   const unsigned numSize = static_cast<unsigned>(150 * pulse);
@@ -248,13 +245,8 @@ void GameScreen::drawWinnerBanner(sf::RenderTarget& rt, const sf::Font& font,
   rt.draw(shade);
 
   // Карточка результата.
-  sf::RectangleShape card(sf::Vector2f(460, 150));
-  card.setOrigin(sf::Vector2f(230, 75));
-  card.setPosition(sf::Vector2f(App::FIELD_W / 2, App::WINDOW_H / 2 - 10));
-  card.setFillColor(sf::Color(24, 28, 42, 245));
-  card.setOutlineThickness(2);
-  card.setOutlineColor(ui::kGold);
-  rt.draw(card);
+  ui::drawRoundRect(rt, App::FIELD_W / 2 - 230, App::WINDOW_H / 2 - 85, 460, 150, 18,
+                    sf::Color(24, 28, 42, 245), ui::kGold, 2);
 
   const std::string title =
       s.winnerNick.empty() ? "Победителя нет" : s.winnerNick + " победил!";
@@ -285,10 +277,8 @@ void GameScreen::drawChatOverlay(sf::RenderTarget& rt, const sf::Font& font,
     int alpha = age < 6.0 ? 230 : static_cast<int>(230 * (8.0 - age) / 2.0);
     if (alpha > 0) {
       // Подложка-«плашка» под строкой.
-      sf::RectangleShape plate(sf::Vector2f(App::FIELD_W - 24, 22));
-      plate.setPosition(sf::Vector2f(12, y - 3));
-      plate.setFillColor(sf::Color(14, 16, 24, alpha / 2));
-      rt.draw(plate);
+      ui::drawRoundRect(rt, 12, y - 3, App::FIELD_W - 24, 22, 7,
+                        sf::Color(14, 16, 24, alpha / 2));
       rt.draw(ui::label(font, ui::clip(entry->from, 14), 14, sf::Color(96, 180, 255, alpha), 16, y));
       rt.draw(ui::label(font, ui::clip(entry->text, 66), 14,
                         sf::Color(235, 238, 245, alpha), 130, y));
@@ -302,12 +292,8 @@ void GameScreen::drawToasts(sf::RenderTarget& rt, const sf::Font& font, const Se
   // Уведомления о достижениях в правом верхнем углу.
   float y = 40;
   for (const auto& toast : s.toasts) {
-    sf::RectangleShape bg(sf::Vector2f(300, 44));
-    bg.setPosition(sf::Vector2f(App::WINDOW_W - 316, y));
-    bg.setFillColor(sf::Color(26, 58, 40, 225));
-    bg.setOutlineThickness(1);
-    bg.setOutlineColor(sf::Color(90, 200, 130));
-    rt.draw(bg);
+    ui::drawRoundRect(rt, App::WINDOW_W - 316, y, 300, 44, 11,
+                      sf::Color(26, 58, 40, 225), sf::Color(90, 200, 130), 1);
     rt.draw(ui::label(font, "★ " + toast.title, 15, sf::Color(140, 230, 170),
                       App::WINDOW_W - 306, y + 5, sf::Text::Bold));
     rt.draw(ui::label(font, ui::clip(toast.desc, 44), 12, sf::Color(200, 212, 202),
@@ -318,12 +304,8 @@ void GameScreen::drawToasts(sf::RenderTarget& rt, const sf::Font& font, const Se
 
 void GameScreen::drawChatInput(sf::RenderTarget& rt, const sf::Font& font) {
   // Строка ввода над статусной строкой.
-  sf::RectangleShape bg(sf::Vector2f(App::FIELD_W - 16, 32));
-  bg.setPosition(sf::Vector2f(8, App::WINDOW_H - 64));
-  bg.setFillColor(sf::Color(16, 19, 28, 240));
-  bg.setOutlineThickness(2);
-  bg.setOutlineColor(ui::kAccent);
-  rt.draw(bg);
+  ui::drawRoundRect(rt, 8, App::WINDOW_H - 64, App::FIELD_W - 16, 32, 9,
+                    sf::Color(16, 19, 28, 240), ui::kAccent, 2);
   const bool cursor = std::fmod(blink_, 1.0) < 0.5;
   rt.draw(ui::label(font, "› " + chatInput_.text + (cursor ? "_" : ""), 15,
                     ui::kText, 16, App::WINDOW_H - 57));
