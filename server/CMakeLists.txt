@@ -23,6 +23,11 @@ add_library(maze_serverdata STATIC src/auth.cpp src/scores.cpp src/achievements.
 target_include_directories(maze_serverdata PUBLIC ${SRV_INC})
 target_link_libraries(maze_serverdata PUBLIC maze_common)
 
+# Соединения и комнаты: состояния раунда, рассылки TCP/UDP.
+add_library(maze_room STATIC src/connection.cpp src/room.cpp)
+target_include_directories(maze_room PUBLIC ${SRV_INC})
+target_link_libraries(maze_room PUBLIC maze_gamecore maze_common)
+
 # Юнит-тесты (plain assert, сети не требуют).
 add_executable(maze_server_tests tests/test_game_core.cpp)
 target_link_libraries(maze_server_tests PRIVATE maze_gamecore)
