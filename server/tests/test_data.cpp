@@ -2,6 +2,7 @@
 // (salt+sha256, файл users.db), top-scores, ачивки.
 // Запуск: ./build/server/maze_server_data_tests или ctest.
 #include <cassert>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -27,15 +28,19 @@ int g_checks = 0;  // счётчик проверок (для итоговой �
     }                                                                   \
   } while (0)
 
-// Временный каталог под файлы теста.
+// Временный каталог под файлы теста. Без mkdtemp(3): в glibc он виден из
+// <cstdlib>, а на macOS/clang — нет; уникальность даёт счётчик + метка
+// времени (тесты одного процесса идут последовательно).
 std::string temp_dir() {
+  static int counter = 0;
+  const auto ticks = std::chrono::steady_clock::now().time_since_epoch().count();
   auto base = std::filesystem::temp_directory_path();
-  std::string dir = base / "maze_server_tests_XXXXXX";
-  std::vector<char> buf(dir.begin(), dir.end());
-  buf.push_back('\0');
-  char* d = mkdtemp(buf.data());
-  CHECK(d != nullptr);
-  return d;
+  std::string dir = base / ("maze_server_tests_" + std::to_string(ticks) +
+                            "_" + std::to_string(++counter));
+  std::error_code ec;
+  std::filesystem::create_directories(dir, ec);
+  CHECK(!ec);
+  return dir;
 }
 
 // ---------- 5. Регистрация/логин ----------

@@ -47,6 +47,11 @@ void set_nonblock(int fd, bool on) {
 void set_nodelay(int fd) {
   int one = 1;
   ::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+#ifdef __APPLE__
+  // macOS: MSG_NOSIGNAL в send() не гарантирован — подавляем SIGPIPE
+  // на уровне сокета (на Linux этот код не компилируется).
+  ::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+#endif
 }
 
 void close_fd(int fd) {
