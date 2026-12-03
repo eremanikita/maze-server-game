@@ -112,44 +112,49 @@ void ConnectScreen::tryConnect() {
 void ConnectScreen::draw(sf::RenderTarget& rt) {
   const sf::Font& font = app_.font();
   const Session& s = app_.session();
+  const float cardW = 560;
+  const float cardX = (App::WINDOW_W - cardW) / 2;
 
-  // Заголовок.
-  auto title = ui::label(font, "Maze Race", 40, sf::Color(240, 242, 250),
-                         App::WINDOW_W / 2 - 110, 50, sf::Text::Bold);
-  rt.draw(title);
-  auto sub = ui::label(font, "Сетевой лабиринт", 18, sf::Color(140, 146, 165),
-                       App::WINDOW_W / 2 - 62, 96);
-  rt.draw(sub);
+  // Логотип: двухцветный.
+  rt.draw(ui::label(font, "MAZE", 46, ui::kAccent, App::WINDOW_W / 2 - 152, 40,
+                    sf::Text::Bold));
+  rt.draw(ui::label(font, "RACE", 46, ui::kText, App::WINDOW_W / 2 - 26, 40,
+                    sf::Text::Bold));
+  rt.draw(ui::label(font, "сетевой лабиринт · клиент", 15, ui::kTextDim,
+                    App::WINDOW_W / 2 - 96, 92));
 
-  // Поля ввода.
+  // Карточка подключения.
+  ui::drawPanel(rt, font, cardX, 140, cardW, 330, "ПОДКЛЮЧЕНИЕ");
+
   std::string* values[kFieldCount] = {&host_, &port_, &nick_};
   for (int i = 0; i < kFieldCount; ++i) {
-    const float y = 190 + i * 80;
+    const float y = 206 + i * 84;
     const bool active = (i == field_);
-    rt.draw(ui::label(font, kFieldNames[i], 16, sf::Color(170, 175, 190), 260, y));
-    sf::RectangleShape box(sf::Vector2f(500, 34));
-    box.setPosition(sf::Vector2f(260, y + 24));
-    box.setFillColor(sf::Color(24, 26, 34));
+    rt.draw(ui::label(font, kFieldNames[i], 14, active ? ui::kAccent : ui::kTextDim,
+                      cardX + 24, y));
+    sf::RectangleShape box(sf::Vector2f(cardW - 48, 36));
+    box.setPosition(sf::Vector2f(cardX + 24, y + 22));
+    box.setFillColor(sf::Color(16, 19, 28));
     box.setOutlineThickness(active ? 2 : 1);
-    box.setOutlineColor(active ? sf::Color(120, 200, 255) : sf::Color(70, 76, 100));
+    box.setOutlineColor(active ? ui::kAccent : ui::kPanelBorder);
     rt.draw(box);
     const std::string shown = *values[i] + (active && std::fmod(blink_, 1.0) < 0.5 ? "_" : "");
     rt.draw(ui::label(font, shown.empty() ? std::string(" ") : shown, 17,
-                      active ? sf::Color(235, 238, 245) : sf::Color(190, 195, 210), 270, y + 29));
-    rt.draw(ui::label(font, kFieldHints[i], 12, sf::Color(110, 116, 140), 260, y + 62));
+                      active ? ui::kText : ui::kTextDim, cardX + 36, y + 28));
+    rt.draw(ui::label(font, kFieldHints[i], 12, ui::kTextDim, cardX + 24, y + 64));
   }
 
   // Подсказки и статус.
-  rt.draw(ui::label(font, "Tab/↑↓ — поле, Enter — подключиться, Esc — выход", 14,
-                    sf::Color(140, 146, 165), 260, 460));
+  rt.draw(ui::label(font, "Tab/↑↓ — поле    Enter — подключиться    Esc — выход", 14,
+                    ui::kTextDim, cardX + 24, 492));
   const auto& opts = app_.options();
   if (!opts.login.empty()) {
-    rt.draw(ui::label(font, "Авторизация: " + opts.login, 13, sf::Color(120, 190, 140), 260, 486));
+    rt.draw(ui::label(font, "Авторизация: " + opts.login, 13, ui::kGood, cardX + 24, 516));
   }
   if (s.connected) {
-    rt.draw(ui::label(font, "Подключено, ждём лобби…", 14, sf::Color(140, 220, 160), 260, 512));
+    rt.draw(ui::label(font, "Подключено, ждём лобби…", 14, ui::kGood, cardX + 24, 540));
   }
   ui::drawStatusBar(rt, font, s.status, s.statusError, App::WINDOW_W, App::WINDOW_H);
 }
 
-} // namespace client
+} // namespace client} // namespace client

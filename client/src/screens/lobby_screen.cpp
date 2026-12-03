@@ -12,8 +12,6 @@ namespace client {
 
 namespace {
 
-const sf::Color kPanelBg(24, 26, 34);
-
 // Русское название состояния комнаты (LOBBY_SYNC/ROOM_UPDATE).
 const char* roomStateName(uint8_t state) {
   switch (state) {
@@ -105,6 +103,12 @@ void LobbyScreen::handleEvent(const sf::Event& e) {
   } else if (code == sfcompat::key_f2) {
     if (app_.hasNet()) app_.net().refreshLobby();
   } else if (code == sfcompat::key_return) {
+    // Enter — войти в выбранную комнату игроком (главное действие лобби).
+    if (roomCount > 0 && selected_ < static_cast<int>(roomCount)) {
+      app_.requestJoinRoom(s.lobby.rooms[selected_].id, maze::Role::Player);
+    }
+  } else if (code == sfcompat::key_t) {
+    // Чат — отдельная клавиша, не мешает выбору комнаты.
     chatMode_ = true;
     chatInput_.active = true;
   } else if (code == sfcompat::key_escape) {
@@ -157,102 +161,133 @@ void LobbyScreen::draw(sf::RenderTarget& rt) {
 
 void LobbyScreen::drawRooms(sf::RenderTarget& rt, const sf::Font& font) {
   const Session& s = app_.session();
-  rt.draw(ui::label(font, "Лобби — комнаты", 22, sf::Color(240, 242, 250), 16, 12,
-                    sf::Text::Bold));
+
+  // Шапка: заголовок + сервер + ник.
+  rt.draw(ui::label(font, "ЛОББИ", 24, ui::kText, 16, 10, sf::Text::Bold));
   rt.draw(ui::label(font, "сервер: " + (s.welcome.serverName.empty()
-                                           ? std::string("?")
-                                           : s.welcome.serverName),
-                    14, sf::Color(170, 175, 190), 16, 40));
+                                            ? std::string("?")
+                                            : s.welcome.serverName),
+                    13, ui::kTextDim, 110, 16));
+  rt.draw(ui::label(font, "ник: " + s.selfNick, 13, ui::kAccent, 110, 34));
+  ui::drawHLine(rt, 16, 60, App::FIELD_W - 32);
 
   const auto& rooms = s.lobby.rooms;
+  const float listTop = 76;
   if (rooms.empty()) {
-    rt.draw(ui::label(font, "Комнат нет — нажмите C, чтобы создать", 16,
-                      sf::Color(150, 155, 170), 24, 90));
+    rt.draw(ui::label(font, "Комнат нет — нажмите C, чтобы создать первую", 16,
+                      ui::kTextDim, 24, listTop + 12));
+  } else {
+    rt.draw(ui::label(font, "комнаты: " + std::to_string(rooms.size()), 12,
+                      ui::kTextDim, 24, listTop - 2));
   }
-  float y = 80;
-  for (size_t i = 0; i < rooms.size() && i < 12; ++i) {
+
+  float y = listTop + 22;
+  for (size_t i = 0; i < rooms.size() && i < 11; ++i) {
     const auto& room = rooms[i];
     const bool sel = static_cast<int>(i) == selected_;
-    if (sel) {
-      sf::RectangleShape hl(sf::Vector2f(App::FIELD_W - 32, 40));
-      hl.setPosition(sf::Vector2f(16, y - 4));
-      hl.setFillColor(sf::Color(44, 50, 74));
-      hl.setOutlineThickness(1);
-      hl.setOutlineColor(sf::Color(110, 160, 230));
-      rt.draw(hl);
+
+    // Карточка комнаты: фон + рамка (выбранная — акцентная).
+    sf::RectangleShape card(sf::Vector2f(App::FIELD_W - 32, 46));
+    card.setPosition(sf::Vector2f(16, y - 4));
+    card.setFillColor(sel ? sf::Color(38, 46, 70, 245) : sf::Color(26, 30, 46, 200));
+    card.setOutlineThickness(sel ? 2 : 1);
+    card.setOutlineColor(sel ? ui::kAccent : ui::kPanelBorder);
+    rt.draw(card);
+
+    // Состояние — цветной бейдж.
+    sf::Color stateColor = ui::kTextDim;
+    switch (room.state) {
+      case 1: stateColor = ui::kWarn; break;    // отсчёт
+      case 2: stateColor = ui::kGood; break;    // гонка
+      case 3: stateColor = ui::kAccent; break;  // финиш
+      default: break;                           // ожидание
     }
-    // Название и состояние.
-    rt.draw(ui::label(font, ui::clip(room.name, 24), 16, sf::Color(235, 238, 245), 24, y));
-    rt.draw(ui::label(font, std::string(roomStateName(room.state)) + "  #" +
-                                std::to_string(room.id),
-                      13, sf::Color(140, 146, 165), 24, y + 21));
+    ui::drawBadge(rt, font, 28, y + 5, stateColor, roomStateName(room.state));
+
+    // Название и номер.
+    rt.draw(ui::label(font, ui::clip(room.name, 20), 16, ui::kText, 120, y,
+                      sel ? sf::Text::Bold : sf::Text::Regular));
+    rt.draw(ui::label(font, "#" + std::to_string(room.id), 12, ui::kTextDim,
+                      120, y + 22));
+
     // Игроки: цветные круги + ники.
     float px = 330;
-    for (size_t p = 0; p < room.players.size(); ++p) {
-      const auto& pl = room.players[p];
+    for (size_t pl_i = 0; pl_i < room.players.size(); ++pl_i) {
+      const auto& pl = room.players[pl_i];
       sf::CircleShape c(7);
       c.setFillColor(sf::Color(pl.r, pl.g, pl.b));
-      c.setPosition(sf::Vector2f(px, y + 6));
+      c.setOutlineThickness(1);
+      c.setOutlineColor(sf::Color(0, 0, 0, 120));
+      c.setPosition(sf::Vector2f(px, y + 7));
       rt.draw(c);
-      rt.draw(ui::label(font, ui::clip(pl.nick, 12), 13, sf::Color(200, 204, 218), px + 18, y + 3));
+      rt.draw(ui::label(font, ui::clip(pl.nick, 12), 13, ui::kText, px + 18, y + 4));
       px += 140;
     }
-    // Зрители и счёт побед в строке состояния.
-    rt.draw(ui::label(font, "зрители: " + std::to_string(room.spectators), 13,
-                      sf::Color(140, 146, 165), 560, y + 21));
-    y += 46;
+    // Заполненность и зрители — справа.
+    const bool full = room.players.size() >= maze::cfg::MAX_PLAYERS_ROOM;
+    rt.draw(ui::label(font, std::to_string(room.players.size()) + "/" +
+                                std::to_string(maze::cfg::MAX_PLAYERS_ROOM),
+                      13, full ? ui::kWarn : ui::kGood,
+                      App::FIELD_W - 138, y + 4));
+    rt.draw(ui::label(font, "зр. " + std::to_string(room.spectators), 12,
+                      ui::kTextDim, App::FIELD_W - 88, y + 5));
+    y += 54;
   }
 
   // Подсказки управления.
-  const float hintY = App::WINDOW_H - 130;
+  const float hintY = App::WINDOW_H - 134;
+  ui::drawHLine(rt, 16, hintY - 14, App::FIELD_W - 32);
   rt.draw(ui::label(font,
-                    "↑↓ — выбор, J — войти игроком, S — зрителем, C — создать,\n"
-                    "F2 — обновить, Enter — чат, Esc — отключиться",
-                    13, sf::Color(140, 146, 165), 16, hintY));
+                    "↑↓ — выбор    Enter — войти    S — зрителем    C — создать\n"
+                    "T — чат    F2 — обновить    Esc — отключиться",
+                    13, ui::kTextDim, 16, hintY));
 }
 
 void LobbyScreen::drawSidePanel(sf::RenderTarget& rt, const sf::Font& font) {
   const Session& s = app_.session();
   const float px = App::FIELD_W + 8;
   const float pw = App::WINDOW_W - App::FIELD_W - 16;
-  sf::RectangleShape panel(sf::Vector2f(pw, App::WINDOW_H - 34));
-  panel.setPosition(sf::Vector2f(px, 4));
-  panel.setFillColor(kPanelBg);
-  rt.draw(panel);
 
-  rt.draw(ui::label(font, "Top-scores", 18, sf::Color(240, 242, 250), px + 10, 14,
-                    sf::Text::Bold));
-  float y = 42;
+  // Панель рейтинга.
+  const float topH = 40 + 26 * 10 + 10;
+  ui::drawPanel(rt, font, px, 4, pw, topH, "РЕЙТИНГ");
+  float y = 4 + 50;
   size_t i = 0;
   for (const auto& top : s.lobby.top) {
     if (i >= 10) break;
-    rt.draw(ui::label(font, std::to_string(i + 1) + ". " + ui::clip(top.nick, 16), 14,
-                      sf::Color(220, 224, 235), px + 10, y));
-    rt.draw(ui::label(font, std::to_string(top.wins), 14, sf::Color(170, 175, 190),
-                      px + pw - 40, y));
-    y += 22;
+    // Медальные цвета первым трём.
+    sf::Color rankColor = ui::kTextDim;
+    if (i == 0) rankColor = ui::kGold;
+    else if (i == 1) rankColor = sf::Color(200, 208, 224);
+    else if (i == 2) rankColor = sf::Color(196, 148, 96);
+    rt.draw(ui::label(font, std::to_string(i + 1) + ".", 14, rankColor, px + 12, y,
+                      i < 3 ? sf::Text::Bold : sf::Text::Regular));
+    rt.draw(ui::label(font, ui::clip(top.nick, 14), 14, ui::kText, px + 30, y));
+    rt.draw(ui::label(font, std::to_string(top.wins), 14, rankColor, px + pw - 44, y));
+    y += 26;
     ++i;
   }
   if (s.lobby.top.empty()) {
-    rt.draw(ui::label(font, "пока пусто", 13, sf::Color(150, 155, 170), px + 10, y));
-    y += 22;
+    rt.draw(ui::label(font, "пока пусто — победы появятся после раундов", 12,
+                      ui::kTextDim, px + 12, y));
+    y += 26;
   }
 
-  // Чат лобби.
-  rt.draw(ui::label(font, "Чат лобби", 16, sf::Color(240, 242, 250), px + 10, y + 14,
-                    sf::Text::Bold));
-  float cy = y + 40;
+  // Панель чата лобби.
+  const float cy0 = topH + 12;
+  const float chatH = App::WINDOW_H - 34 - cy0 - 34;
+  ui::drawPanel(rt, font, px, cy0, pw, chatH, "ЧАТ ЛОББИ");
+  float cy = cy0 + 48;
   for (const ChatEntry* entry : s.chat.tail(static_cast<uint8_t>(maze::ChatScope::Lobby), 12)) {
-    rt.draw(ui::label(font, ui::clip(entry->from + ": " + entry->text, 30), 13,
-                      sf::Color(200, 204, 218), px + 10, cy));
+    rt.draw(ui::label(font, ui::clip(entry->from, 12), 13, ui::kAccent, px + 12, cy));
+    rt.draw(ui::label(font, ui::clip(entry->text, 26), 13, ui::kText, px + 108, cy));
     cy += 19;
+    if (cy > cy0 + chatH - 30) break;
   }
   if (!chatMode_) {
-    rt.draw(ui::label(font, "Enter — написать в чат", 12, sf::Color(110, 116, 140),
-                      px + 10, App::WINDOW_H - 60));
+    rt.draw(ui::label(font, "T — написать в чат", 12, ui::kTextDim, px + 12,
+                      App::WINDOW_H - 60));
   }
-  rt.draw(ui::label(font, "Ник: " + s.selfNick, 13, sf::Color(170, 175, 190), px + 10,
-                    App::WINDOW_H - 104));
 }
 
 void LobbyScreen::drawRoomDialog(sf::RenderTarget& rt, const sf::Font& font) {

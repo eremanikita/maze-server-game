@@ -98,7 +98,7 @@ void GameView::draw(sf::RenderTarget& rt, const sf::Font& font) {
   // Фон поля.
   sf::RectangleShape bg(sf::Vector2f(sfcompat::rect_width(area_), sfcompat::rect_height(area_)));
   bg.setPosition(sf::Vector2f(sfcompat::rect_left(area_), sfcompat::rect_top(area_)));
-  bg.setFillColor(sf::Color(30, 33, 44));
+  bg.setFillColor(sf::Color(26, 29, 40));
   bg.setOutlineThickness(1);
   bg.setOutlineColor(sf::Color(70, 76, 100));
   rt.draw(bg);
@@ -110,9 +110,23 @@ void GameView::draw(sf::RenderTarget& rt, const sf::Font& font) {
     return;
   }
 
-  // Стены — клетки-прямоугольники.
+  // Пол — едва заметная шахматка (глубина/текстура).
+  for (int y = 0; y < maze_.h; ++y) {
+    for (int x = 0; x < maze_.w; ++x) {
+      if (maze_.wall(x, y)) continue;
+      sf::RectangleShape floorCell(sf::Vector2f(cell_, cell_));
+      floorCell.setPosition(sf::Vector2f(offX_ + x * cell_, offY_ + y * cell_));
+      floorCell.setFillColor((x + y) % 2 == 0 ? sf::Color(34, 37, 49)
+                                               : sf::Color(31, 34, 45));
+      rt.draw(floorCell);
+    }
+  }
+
+  // Стены — клетки-прямоугольники с тёмной окантовкой (объём).
   sf::RectangleShape wall(sf::Vector2f(cell_ + 0.5f, cell_ + 0.5f));   // шов в 1px
   wall.setFillColor(sf::Color(88, 94, 122));
+  wall.setOutlineThickness(1);
+  wall.setOutlineColor(sf::Color(52, 56, 78));
   for (int y = 0; y < maze_.h; ++y) {
     for (int x = 0; x < maze_.w; ++x) {
       if (maze_.wall(x, y)) {

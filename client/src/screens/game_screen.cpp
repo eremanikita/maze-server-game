@@ -11,8 +11,6 @@ namespace client {
 
 namespace {
 
-const sf::Color kPanelBg(24, 26, 34);
-
 // Человекочитаемое имя фазы раунда.
 const char* phaseName(uint8_t phase) {
   switch (phase) {
@@ -75,7 +73,8 @@ void GameScreen::handleEvent(const sf::Event& e) {
         code == sfcompat::key_up || code == sfcompat::key_left ||
         code == sfcompat::key_down || code == sfcompat::key_right) {
       recomputeInput();
-    } else if (code == sfcompat::key_return) {
+    } else if (code == sfcompat::key_t) {
+      // Чат — отдельная клавиша, Enter не занят.
       chatMode_ = true;
       chatInput_.active = true;
     } else if (code == sfcompat::key_escape) {
@@ -148,82 +147,96 @@ void GameScreen::draw(sf::RenderTarget& rt) {
 void GameScreen::drawPanel(sf::RenderTarget& rt, const sf::Font& font, const Session& s) {
   const float px = App::FIELD_W + 8;
   const float pw = App::WINDOW_W - App::FIELD_W - 16;
-  sf::RectangleShape panel(sf::Vector2f(pw, App::WINDOW_H - 34));
-  panel.setPosition(sf::Vector2f(px, 4));
-  panel.setFillColor(kPanelBg);
-  rt.draw(panel);
+  ui::drawPanel(rt, font, px, 4, pw, App::WINDOW_H - 34, "ГОНКА");
 
   auto line = [&](const std::string& text, float y, unsigned size, const sf::Color& color,
                   sf::Text::Style style = sf::Text::Regular) {
-    rt.draw(ui::label(font, text, size, color, px + 10, y, style));
+    rt.draw(ui::label(font, text, size, color, px + 12, y, style));
   };
 
-  line("Maze Race", 12, 24, sf::Color(240, 242, 250), sf::Text::Bold);
-  line("Сетевой лабиринт", 40, 13, sf::Color(140, 146, 165));
-  line("Сервер: " + (s.welcome.serverName.empty() ? std::string("—") : s.welcome.serverName),
-       62, 14, sf::Color(190, 195, 210));
-  line("Ник: " + (s.selfNick.empty() ? std::string("—") : s.selfNick), 82, 14,
-       sf::Color(190, 195, 210));
-  line("Комната #" + std::to_string(s.roomId) +
-           (s.role == maze::Role::Spectator ? " (зритель)" : " (игрок)"),
-       102, 14, sf::Color(190, 195, 210));
+  line("сервер: " + (s.welcome.serverName.empty() ? std::string("—") : s.welcome.serverName),
+       54, 13, ui::kTextDim);
+  line("ник: " + (s.selfNick.empty() ? std::string("—") : s.selfNick), 72, 13, ui::kTextDim);
+  line("комната #" + std::to_string(s.roomId) +
+           (s.role == maze::Role::Spectator ? " · зритель" : " · игрок"),
+       90, 13, ui::kTextDim);
 
-  const bool rttFresh = (app_.now() - s.pongAt) < 3.0;
-  line("RTT: " + (rttFresh ? std::to_string(s.rttMs) + " мс" : "—"), 122, 14,
-       sf::Color(190, 195, 210));
+  // Время гонки — крупно, фаза — цветом.
+  ui::drawHLine(rt, px + 12, 114, pw - 24);
+  const sf::Color phaseColor = s.state.phase == 1 ? ui::kGood
+                                  : (s.state.phase == 0 ? ui::kWarn : ui::kAccent);
+  line(std::string("ФАЗА: ") + phaseName(s.state.phase), 124, 14, phaseColor, sf::Text::Bold);
+  line(ui::formatTime(raceMs(s)), 144, 30, ui::kText, sf::Text::Bold);
 
-  line(std::string("Фаза: ") + phaseName(s.state.phase), 150, 15, sf::Color(225, 228, 238));
-  line("Время гонки: " + ui::formatTime(raceMs(s)), 170, 15, sf::Color(225, 228, 238));
-
-  // Счёт по игрокам (цвет круга — цвет игрока).
-  line("Счёт:", 202, 15, sf::Color(240, 242, 250), sf::Text::Bold);
-  float y = 224;
+  // Счёт по игрокам.
+  ui::drawHLine(rt, px + 12, 186, pw - 24);
+  line("СЧЁТ", 196, 13, ui::kTextDim);
+  float y = 218;
   for (const auto& p : s.roomPlayers) {
-    sf::CircleShape c(8);
+    sf::CircleShape c(9);
     c.setFillColor(sf::Color(p.r, p.g, p.b));
-    c.setOrigin(sf::Vector2f(8, 8));
-    c.setPosition(sf::Vector2f(px + 20, y + 9));
+    c.setOutlineThickness(2);
+    c.setOutlineColor(sf::Color(0, 0, 0, 130));
+    c.setOrigin(sf::Vector2f(9, 9));
+    c.setPosition(sf::Vector2f(px + 24, y + 10));
     rt.draw(c);
-    rt.draw(ui::label(font, ui::clip(p.nick + (p.id == s.selfId ? " (вы)" : ""), 18), 14,
-                      sf::Color(220, 224, 235), px + 34, y));
-    rt.draw(ui::label(font, std::to_string(p.wins), 14, sf::Color(170, 175, 190), px + pw - 30, y));
-    y += 26;
+    rt.draw(ui::label(font, ui::clip(p.nick + (p.id == s.selfId ? " (вы)" : ""), 16), 14,
+                      ui::kText, px + 40, y + 2));
+    rt.draw(ui::label(font, std::to_string(p.wins), 17, ui::kText, px + pw - 44, y,
+                      sf::Text::Bold));
+    y += 28;
   }
-  line("Зрителей: " + std::to_string(s.spectators), y + 8, 13, sf::Color(170, 175, 190));
+  line("зрителей: " + std::to_string(s.spectators), y + 6, 12, ui::kTextDim);
 
-  // Привязка UDP и подсказки управления.
+  // RTT и UDP-привязка.
+  const bool rttFresh = (app_.now() - s.pongAt) < 3.0;
+  line("RTT: " + (rttFresh ? std::to_string(s.rttMs) + " мс" : "—"), y + 26, 13, ui::kTextDim);
   if (s.inRoom && !s.hasState) {
-    line("UDP: ждём первый STATE…", y + 32, 13, sf::Color(230, 200, 90));
+    line("UDP: ждём первый STATE…", y + 44, 13, ui::kWarn);
   }
-  const float hintY = App::WINDOW_H - 150;
-  line("WASD/стрелки — движение", hintY, 13, sf::Color(140, 146, 165));
-  line("Enter — чат комнаты", hintY + 18, 13, sf::Color(140, 146, 165));
-  line("Esc — покинуть комнату", hintY + 36, 13, sf::Color(140, 146, 165));
+
+  // Подсказки управления.
+  const float hintY = App::WINDOW_H - 152;
+  ui::drawHLine(rt, px + 12, hintY - 14, pw - 24);
+  line("WASD/стрелки — движение", hintY, 13, ui::kTextDim);
+  line("T — чат комнаты", hintY + 18, 13, ui::kTextDim);
+  line("Esc — покинуть комнату", hintY + 36, 13, ui::kTextDim);
   if (s.role == maze::Role::Spectator) {
-    line("Вы зритель: управление отключено", hintY + 54, 13, sf::Color(200, 170, 90));
+    line("Вы зритель: управление отключено", hintY + 54, 13, ui::kWarn);
   }
 }
 
 void GameScreen::drawCountdown(sf::RenderTarget& rt, const sf::Font& font,
                                const Session& s) {
-  // Крупная цифра отсчёта в центре поля (фаза 0).
+  // Крупная пульсирующая цифра отсчёта в центре поля (фаза 0).
   if (!s.hasRound || !s.hasState || s.state.phase != 0) return;
   const uint32_t cd = s.round.countdownMs ? s.round.countdownMs : maze::cfg::COUNTDOWN_MS;
   const uint32_t remain = cd > s.state.roundTimeMs ? cd - s.state.roundTimeMs : 0;
   if (remain == 0) return;
   const int sec = static_cast<int>((remain + 999) / 1000);   // 3, 2, 1
 
-  auto num = ui::label(font, std::to_string(sec), 170, sf::Color(255, 210, 80), 0, 0,
+  // Полупрозрачная подложка под цифрой.
+  sf::RectangleShape plate(sf::Vector2f(240, 240));
+  plate.setOrigin(sf::Vector2f(120, 120));
+  plate.setPosition(sf::Vector2f(App::FIELD_W / 2, App::WINDOW_H / 2 - 10));
+  plate.setFillColor(sf::Color(14, 16, 24, 150));
+  plate.setOutlineThickness(1);
+  plate.setOutlineColor(ui::kPanelBorder);
+  rt.draw(plate);
+
+  const float pulse = 1.0f + 0.12f * std::sin(blink_ * 6.0f);
+  const unsigned numSize = static_cast<unsigned>(150 * pulse);
+  auto num = ui::label(font, std::to_string(sec), numSize, ui::kGold, 0, 0,
                        sf::Text::Bold);
   sf::FloatRect b = num.getLocalBounds();
   num.setOrigin(sf::Vector2f(sfcompat::rect_left(b) + sfcompat::rect_width(b) / 2, sfcompat::rect_top(b) + sfcompat::rect_height(b) / 2));
-  num.setPosition(sf::Vector2f(App::FIELD_W / 2, App::WINDOW_H / 2 - 50));
+  num.setPosition(sf::Vector2f(App::FIELD_W / 2, App::WINDOW_H / 2 - 20));
   rt.draw(num);
 
-  auto t = ui::label(font, "Приготовьтесь…", 26, sf::Color(230, 232, 240), 0, 0);
+  auto t = ui::label(font, "Приготовьтесь…", 24, ui::kText, 0, 0);
   b = t.getLocalBounds();
   t.setOrigin(sf::Vector2f(sfcompat::rect_left(b) + sfcompat::rect_width(b) / 2, sfcompat::rect_top(b) + sfcompat::rect_height(b) / 2));
-  t.setPosition(sf::Vector2f(App::FIELD_W / 2, App::WINDOW_H / 2 + 70));
+  t.setPosition(sf::Vector2f(App::FIELD_W / 2, App::WINDOW_H / 2 + 78));
   rt.draw(t);
 }
 
@@ -234,35 +247,54 @@ void GameScreen::drawWinnerBanner(sf::RenderTarget& rt, const sf::Font& font,
   shade.setFillColor(sf::Color(0, 0, 0, 140));
   rt.draw(shade);
 
+  // Карточка результата.
+  sf::RectangleShape card(sf::Vector2f(460, 150));
+  card.setOrigin(sf::Vector2f(230, 75));
+  card.setPosition(sf::Vector2f(App::FIELD_W / 2, App::WINDOW_H / 2 - 10));
+  card.setFillColor(sf::Color(24, 28, 42, 245));
+  card.setOutlineThickness(2);
+  card.setOutlineColor(ui::kGold);
+  rt.draw(card);
+
   const std::string title =
       s.winnerNick.empty() ? "Победителя нет" : s.winnerNick + " победил!";
-  auto t = ui::label(font, title, 44, sf::Color(255, 214, 90), 0, 0, sf::Text::Bold);
+  auto t = ui::label(font, title, 42, ui::kGold, 0, 0, sf::Text::Bold);
   sf::FloatRect b = t.getLocalBounds();
   t.setOrigin(sf::Vector2f(sfcompat::rect_left(b) + sfcompat::rect_width(b) / 2, sfcompat::rect_top(b) + sfcompat::rect_height(b) / 2));
-  t.setPosition(sf::Vector2f(App::FIELD_W / 2, App::WINDOW_H / 2 - 30));
+  t.setPosition(sf::Vector2f(App::FIELD_W / 2, App::WINDOW_H / 2 - 40));
   rt.draw(t);
 
-  const std::string sub = "за " + ui::formatTime(s.winnerDurationMs);
-  auto t2 = ui::label(font, sub, 20, sf::Color(200, 205, 218), 0, 0);
+  const std::string sub = "за " + ui::formatTime(s.winnerDurationMs) + "  ·  следующий раунд скоро";
+  auto t2 = ui::label(font, sub, 17, ui::kTextDim, 0, 0);
   b = t2.getLocalBounds();
   t2.setOrigin(sf::Vector2f(sfcompat::rect_left(b) + sfcompat::rect_width(b) / 2, sfcompat::rect_top(b) + sfcompat::rect_height(b) / 2));
-  t2.setPosition(sf::Vector2f(App::FIELD_W / 2, App::WINDOW_H / 2 + 20));
+  t2.setPosition(sf::Vector2f(App::FIELD_W / 2, App::WINDOW_H / 2 + 18));
   rt.draw(t2);
 }
 
 void GameScreen::drawChatOverlay(sf::RenderTarget& rt, const sf::Font& font,
                                  const Session& s) {
-  // Последние сообщения комнаты поверх поля, затухание через 6 с.
+  // Последние сообщения комнаты на подложке, затухание через 6 с.
   auto entries = s.chat.tail(static_cast<uint8_t>(maze::ChatScope::Room), 5);
   float y = App::WINDOW_H - 60;
+  int shown = 0;
   for (auto it = entries.rbegin(); it != entries.rend(); ++it) {
     const ChatEntry* entry = *it;
     const double age = app_.now() - entry->at;
     if (age > 8.0) continue;
     int alpha = age < 6.0 ? 230 : static_cast<int>(230 * (8.0 - age) / 2.0);
-    const std::string text = entry->from + ": " + entry->text;
-    rt.draw(ui::label(font, ui::clip(text, 80), 14, sf::Color(235, 238, 245, alpha), 16, y));
-    y -= 20;
+    if (alpha > 0) {
+      // Подложка-«плашка» под строкой.
+      sf::RectangleShape plate(sf::Vector2f(App::FIELD_W - 24, 22));
+      plate.setPosition(sf::Vector2f(12, y - 3));
+      plate.setFillColor(sf::Color(14, 16, 24, alpha / 2));
+      rt.draw(plate);
+      rt.draw(ui::label(font, ui::clip(entry->from, 14), 14, sf::Color(96, 180, 255, alpha), 16, y));
+      rt.draw(ui::label(font, ui::clip(entry->text, 66), 14,
+                        sf::Color(235, 238, 245, alpha), 130, y));
+    }
+    y -= 24;
+    ++shown;
   }
 }
 
@@ -286,15 +318,17 @@ void GameScreen::drawToasts(sf::RenderTarget& rt, const sf::Font& font, const Se
 
 void GameScreen::drawChatInput(sf::RenderTarget& rt, const sf::Font& font) {
   // Строка ввода над статусной строкой.
-  sf::RectangleShape bg(sf::Vector2f(App::FIELD_W - 16, 30));
-  bg.setPosition(sf::Vector2f(8, App::WINDOW_H - 62));
-  bg.setFillColor(sf::Color(16, 18, 24, 235));
-  bg.setOutlineThickness(1);
-  bg.setOutlineColor(sf::Color(90, 96, 130));
+  sf::RectangleShape bg(sf::Vector2f(App::FIELD_W - 16, 32));
+  bg.setPosition(sf::Vector2f(8, App::WINDOW_H - 64));
+  bg.setFillColor(sf::Color(16, 19, 28, 240));
+  bg.setOutlineThickness(2);
+  bg.setOutlineColor(ui::kAccent);
   rt.draw(bg);
   const bool cursor = std::fmod(blink_, 1.0) < 0.5;
   rt.draw(ui::label(font, "› " + chatInput_.text + (cursor ? "_" : ""), 15,
-                    sf::Color(230, 232, 240), 16, App::WINDOW_H - 56));
+                    ui::kText, 16, App::WINDOW_H - 57));
+  rt.draw(ui::label(font, "Enter — отправить · Esc — отмена", 11, ui::kTextDim,
+                    App::FIELD_W - 200, App::WINDOW_H - 86));
 }
 
-} // namespace client
+} // namespace client} // namespace client

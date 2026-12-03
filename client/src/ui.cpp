@@ -20,6 +20,50 @@ sf::Text label(const sf::Font& font, const std::string& s, unsigned size,
   return t;
 }
 
+sf::Text labelCentered(sf::RenderTarget&, const sf::Font& font,
+                       const std::string& s, unsigned size, const sf::Color& color,
+                       float x0, float w, float y, sf::Text::Style style) {
+  sf::Text t = label(font, s, size, color, x0, y, style);
+  const sf::FloatRect b = t.getLocalBounds();
+  const float textW = sfcompat::rect_width(b);
+  t.setPosition(sf::Vector2f(x0 + (w - textW) / 2 - sfcompat::rect_left(b), y));
+  return t;
+}
+
+void drawPanel(sf::RenderTarget& rt, const sf::Font& font, float x, float y,
+               float w, float h, const std::string& title) {
+  sf::RectangleShape panel(sf::Vector2f(w, h));
+  panel.setPosition(sf::Vector2f(x, y));
+  panel.setFillColor(kPanelBg);
+  panel.setOutlineThickness(1);
+  panel.setOutlineColor(kPanelBorder);
+  rt.draw(panel);
+  if (!title.empty()) {
+    rt.draw(label(font, title, 16, kText, x + 12, y + 10, sf::Text::Bold));
+    // Акцентная черта под заголовком.
+    sf::RectangleShape accent(sf::Vector2f(34, 3));
+    accent.setPosition(sf::Vector2f(x + 12, y + 34));
+    accent.setFillColor(kAccent);
+    rt.draw(accent);
+  }
+}
+
+void drawHLine(sf::RenderTarget& rt, float x, float y, float w, sf::Color color) {
+  sf::RectangleShape line(sf::Vector2f(w, 1));
+  line.setPosition(sf::Vector2f(x, y));
+  line.setFillColor(color);
+  rt.draw(line);
+}
+
+void drawBadge(sf::RenderTarget& rt, const sf::Font& font, float x, float y,
+               const sf::Color& color, const std::string& text) {
+  sf::CircleShape dot(5);
+  dot.setPosition(sf::Vector2f(x, y));
+  dot.setFillColor(color);
+  rt.draw(dot);
+  rt.draw(label(font, text, 13, kTextDim, x + 14, y - 2));
+}
+
 namespace {
 
 // Дописать кодовую точку в конец UTF-8 строки.
@@ -74,6 +118,8 @@ void drawStatusBar(sf::RenderTarget& rt, const sf::Font& font,
   sf::RectangleShape bg(sf::Vector2f(windowW, 26));
   bg.setPosition(sf::Vector2f(0, windowH - 26));
   bg.setFillColor(sf::Color(12, 13, 18, 235));
+  bg.setOutlineThickness(1);
+  bg.setOutlineColor(isError ? sf::Color(120, 60, 60) : sf::Color(30, 34, 48));
   rt.draw(bg);
   sf::Color color = isError ? sf::Color(232, 88, 88) : sf::Color(170, 175, 190);
   rt.draw(label(font, clip(text, 150), 15, color, 8, windowH - 22));

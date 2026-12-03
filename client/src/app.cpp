@@ -23,7 +23,8 @@ namespace client {
 
 namespace {
 
-const sf::Color kBg(18, 20, 26);
+// Фон окна — из общей темы (ui.h).
+const sf::Color kBg = client::ui::kBg;
 
 // Позиция (в клетках, центр круга) на дистанции dist вдоль BFS-пути.
 // Соседние клетки пути отличаются ровно на 1 клетку; центр клетки (x,y) —
