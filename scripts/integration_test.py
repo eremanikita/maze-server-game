@@ -431,7 +431,11 @@ class Conn:
     def __init__(self, host: str, port: int, name: str = "conn",
                  timeout: float = RECV_TIMEOUT):
         self.name = name
-        self.sock = socket.create_connection((host, port), timeout=CONNECT_TIMEOUT)
+        try:
+            self.sock = socket.create_connection((host, port), timeout=CONNECT_TIMEOUT)
+        except OSError as e:
+            # сервер умер/недоступен — превращаем в ProtoError ради чистого FAIL
+            raise ProtoError(f"{name}: подключение к {host}:{port}: {e}") from e
         self.sock.settimeout(timeout)
         self.buf = b""
         self.pending = deque()      # [(тип, нагрузка)]
