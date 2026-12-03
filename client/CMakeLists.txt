@@ -13,7 +13,8 @@ set(MAZE_CLIENT_SOURCES
   src/chat.cpp
   src/ui.cpp
   src/screens/connect_screen.cpp
-  src/screens/game_screen.cpp)
+  src/screens/game_screen.cpp
+  src/screens/lobby_screen.cpp)
 
 add_executable(maze_client ${MAZE_CLIENT_SOURCES})
 

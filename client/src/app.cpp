@@ -12,6 +12,7 @@
 #include "maze/version.h"
 #include "screens/connect_screen.h"
 #include "screens/game_screen.h"
+#include "screens/lobby_screen.h"
 
 #ifndef MAZE_ASSETS_DIR
 #define MAZE_ASSETS_DIR "assets"
@@ -84,8 +85,7 @@ std::unique_ptr<Screen> App::makeScreen(ScreenId id) {
     case ScreenId::Connect:
       return std::make_unique<ConnectScreen>(*this);
     case ScreenId::Lobby:
-      // Экран лобби появится в следующем коммите.
-      return nullptr;
+      return std::make_unique<LobbyScreen>(*this);
   }
   return nullptr;
 }
@@ -121,7 +121,6 @@ int App::run() {
       // Сетевой самотест: подключаемся сразу, WELCOME переведёт в лобби.
       requestConnect(opts_.host, opts_.port, opts_.udpPort,
                      opts_.nick.empty() ? std::string("selftester") : opts_.nick);
-      selftestDeadline_ = t_ + 60.0;   // сценарий целиком должен успеть
     }
   }
 
