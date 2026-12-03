@@ -74,6 +74,8 @@ void App::setStatus(const std::string& text, bool isError) {
 }
 
 void App::switchScreen(ScreenId id) {
+  if (pendingSwitch_ && pendingScreen_ == id) return;   // уже запрошена та же
+  if (!pendingSwitch_ && currentScreen_ == id) return;  // уже на этом экране
   pendingScreen_ = id;
   pendingSwitch_ = true;
 }
@@ -96,6 +98,7 @@ void App::applySwitch() {
   std::unique_ptr<Screen> next = makeScreen(pendingScreen_);
   if (!next) return;              // экран ещё не реализован — остаёмся
   screen_ = std::move(next);
+  currentScreen_ = pendingScreen_;
   screen_->onEnter();
 }
 

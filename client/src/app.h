@@ -147,6 +147,7 @@ class App {
   Session session_;
   std::unique_ptr<NetClient> net_;
   std::unique_ptr<Screen> screen_;
+  ScreenId currentScreen_ = ScreenId::Connect;
   ScreenId pendingScreen_ = ScreenId::Connect;
   bool pendingSwitch_ = false;
 
