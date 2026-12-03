@@ -1,8 +1,7 @@
-# Графический клиент Maze Race (SFML 2.5): экраны, отрисовка примитивами.
-# Транспорт — только базовые сокеты через maze::net (никаких sf::Network).
-
-# SFML ищется и в корневом CMakeLists (QUIET); здесь требуем обязательности.
-find_package(SFML 2.5 COMPONENTS graphics window system REQUIRED)
+# Графический клиент Maze Race (SFML 2.5/2.6 и SFML 3): экраны, отрисовка
+# примитивами. Транспорт — только базовые сокеты через maze::net (никаких
+# sf::Network). SFML найден корневым CMakeLists (сначала 3, иначе 2.5+);
+# импортированные цели SFML::Graphics/Window/System едины для обеих версий.
 find_package(Threads REQUIRED)
 
 set(MAZE_CLIENT_SOURCES
@@ -18,11 +17,17 @@ set(MAZE_CLIENT_SOURCES
 
 add_executable(maze_client ${MAZE_CLIENT_SOURCES})
 
+# Цели линковки: SFML 3 экспортирует SFML::Graphics и т.п., SFML 2.5 —
+# простые имена sfml-graphics; выбираем существующие.
+if(TARGET SFML::Graphics)
+  set(MAZE_SFML_TARGETS SFML::Graphics SFML::Window SFML::System)
+else()
+  set(MAZE_SFML_TARGETS sfml-graphics sfml-window sfml-system)
+endif()
+
 target_link_libraries(maze_client PRIVATE
   maze_common
-  sfml-graphics
-  sfml-window
-  sfml-system
+  ${MAZE_SFML_TARGETS}
   Threads::Threads)
 
 # Шрифт DejaVuSans.ttf для HUD и ников (поддерживает кириллицу).

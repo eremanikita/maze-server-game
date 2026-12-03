@@ -48,7 +48,7 @@ class GameView {
   int exitX_ = 0, exitY_ = 0;      // клетка выхода (целая, из сантиметров)
   std::vector<VisualPlayer> players_;
   std::unordered_map<uint32_t, std::string> nickById_;   // из состава комнаты
-  sf::FloatRect area_{8, 8, 684, 598};
+  sf::FloatRect area_{sf::Vector2f(8, 8), sf::Vector2f(684, 598)};
   float cell_ = 20;                // пикселей на клетку
   float offX_ = 0, offY_ = 0;      // отступ поля (центрирование)
   float pulse_ = 0;                // фаза пульсации выхода

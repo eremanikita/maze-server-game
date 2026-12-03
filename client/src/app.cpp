@@ -13,6 +13,7 @@
 #include "screens/connect_screen.h"
 #include "screens/game_screen.h"
 #include "screens/lobby_screen.h"
+#include "sfml_compat.h"
 
 #ifndef MAZE_ASSETS_DIR
 #define MAZE_ASSETS_DIR "assets"
@@ -55,12 +56,12 @@ inline uint16_t cellCenterCm(int cell) {
 App::App(const Options& opts) : opts_(opts) {
   // Шрифт: приоритет — ресурс репозитория, запасной — системный DejaVu.
   const std::string path = std::string(MAZE_ASSETS_DIR) + "/DejaVuSans.ttf";
-  fontOk_ = font_.loadFromFile(path);
+  fontOk_ = sfcompat::font_load(font_, path);
   if (!fontOk_) {
-    fontOk_ = font_.loadFromFile("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
+    fontOk_ = sfcompat::font_load(font_, "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
   }
-  window_.create(sf::VideoMode(WINDOW_W, WINDOW_H), "Maze Race — Сетевой лабиринт",
-                 sf::Style::Close | sf::Style::Titlebar);
+  window_.create(sfcompat::video_mode(WINDOW_W, WINDOW_H), "Maze Race — Сетевой лабиринт",
+                 sfcompat::style_fixed());
   window_.setFramerateLimit(60);
 }
 
@@ -128,13 +129,12 @@ int App::run() {
   }
 
   while (window_.isOpen()) {
-    sf::Event e;
-    while (window_.pollEvent(e)) {
-      if (e.type == sf::Event::Closed) {
+    while (auto ev = sfcompat::next_event(window_)) {
+      if (sfcompat::is_closed(*ev)) {
         window_.close();
         break;
       }
-      if (screen_) screen_->handleEvent(e);
+      if (screen_) screen_->handleEvent(*ev);
     }
     if (!window_.isOpen()) break;
 
@@ -317,12 +317,9 @@ void App::saveScreenshot() {
   if (p.has_parent_path()) {
     std::filesystem::create_directories(p.parent_path(), ec);
   }
-  // capture() в SFML 2.5 помечен устаревшим (замена в 2.6+), но по заданию
-  // скриншот снимается именно window.capture() → sf::Image::saveToFile.
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-  sf::Image img = window_.capture();
-#pragma GCC diagnostic pop
+  // Скриншот: SFML 2 — window.capture(), SFML 3 — снимок через текстуру
+  // (совместимость — sfcompat::screenshot).
+  sf::Image img = sfcompat::screenshot(window_);
   if (img.saveToFile(opts_.screenshotPath)) {
     std::printf("SELFTEST: скриншот сохранён: %s\n", opts_.screenshotPath.c_str());
   } else {

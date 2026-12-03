@@ -1,3 +1,4 @@
+#include "../sfml_compat.h"
 #include "connect_screen.h"
 
 #include <cmath>
@@ -31,8 +32,8 @@ void ConnectScreen::onEnter() {
 
 void ConnectScreen::handleEvent(const sf::Event& e) {
   const bool editing = true;   // активное поле всегда редактируется
-  if (e.type == sf::Event::TextEntered && editing) {
-    sf::Uint32 cp = e.text.unicode;
+  if (sfcompat::is_text_entered(e) && editing) {
+    auto cp = sfcompat::text_unicode(e);
     if (cp < 32) return;       // управляющие — ниже через KeyPressed
     // Порт — только цифры.
     if (field_ == 1 && (cp < '0' || cp > '9')) return;
@@ -58,32 +59,23 @@ void ConnectScreen::handleEvent(const sf::Event& e) {
         }
       }
     }
-  } else if (e.type == sf::Event::KeyPressed) {
-    switch (e.key.code) {
-      case sf::Keyboard::BackSpace: {
-        std::string& s = field_ == 0 ? host_ : (field_ == 1 ? port_ : nick_);
-        if (!s.empty()) {
-          size_t i = s.size() - 1;
-          while (i > 0 && (static_cast<unsigned char>(s[i]) & 0xC0) == 0x80) --i;
-          s.erase(i);
-        }
-        break;
+  } else if (sfcompat::is_key_pressed_event(e)) {
+    const sf::Keyboard::Key code = sfcompat::key_code(e);
+    if (code == sfcompat::key_backspace) {
+      std::string& s = field_ == 0 ? host_ : (field_ == 1 ? port_ : nick_);
+      if (!s.empty()) {
+        size_t i = s.size() - 1;
+        while (i > 0 && (static_cast<unsigned char>(s[i]) & 0xC0) == 0x80) --i;
+        s.erase(i);
       }
-      case sf::Keyboard::Tab:
-      case sf::Keyboard::Up:
-        field_ = (field_ + kFieldCount - 1) % kFieldCount;
-        break;
-      case sf::Keyboard::Down:
-        field_ = (field_ + 1) % kFieldCount;
-        break;
-      case sf::Keyboard::Return:
-        tryConnect();
-        break;
-      case sf::Keyboard::Escape:
-        app_.quit();
-        break;
-      default:
-        break;
+    } else if (code == sfcompat::key_tab || code == sfcompat::key_up) {
+      field_ = (field_ + kFieldCount - 1) % kFieldCount;
+    } else if (code == sfcompat::key_down) {
+      field_ = (field_ + 1) % kFieldCount;
+    } else if (code == sfcompat::key_return) {
+      tryConnect();
+    } else if (code == sfcompat::key_escape) {
+      app_.quit();
     }
   }
 }
@@ -136,7 +128,7 @@ void ConnectScreen::draw(sf::RenderTarget& rt) {
     const bool active = (i == field_);
     rt.draw(ui::label(font, kFieldNames[i], 16, sf::Color(170, 175, 190), 260, y));
     sf::RectangleShape box(sf::Vector2f(500, 34));
-    box.setPosition(260, y + 24);
+    box.setPosition(sf::Vector2f(260, y + 24));
     box.setFillColor(sf::Color(24, 26, 34));
     box.setOutlineThickness(active ? 2 : 1);
     box.setOutlineColor(active ? sf::Color(120, 200, 255) : sf::Color(70, 76, 100));

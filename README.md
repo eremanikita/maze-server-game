@@ -43,7 +43,9 @@
 ## Технологии
 
 - **C++17**, CMake ≥ 3.16
-- **SFML 2.5** (graphics/window/system) — только рендер и окно
+- **SFML 2.5/2.6 или SFML 3.x** (graphics/window/system) — только рендер и окно;
+  различия версий спрятаны в `client/src/sfml_compat.h` (Ubuntu apt даёт 2.5/2.6,
+  macOS Homebrew — 3.x; поддерживаются обе)
 - **Только базовые сокеты POSIX** (socket/bind/listen/accept/recv/send/poll) —
   сетевые обёртки (`sf::TcpSocket`, asio и т.п.) не используются
 

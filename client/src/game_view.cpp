@@ -1,3 +1,4 @@
+#include "sfml_compat.h"
 #include "game_view.h"
 
 #include <algorithm>
@@ -88,15 +89,15 @@ void GameView::reset() {
 void GameView::layout() {
   if (maze_.w <= 0 || maze_.h <= 0) return;
   // Клетка = размер области / максимум(generation_w, h) — вписываем с запасом.
-  cell_ = std::min(area_.width / maze_.w, area_.height / maze_.h);
-  offX_ = area_.left + (area_.width - cell_ * maze_.w) / 2;
-  offY_ = area_.top + (area_.height - cell_ * maze_.h) / 2;
+  cell_ = std::min(sfcompat::rect_width(area_) / maze_.w, sfcompat::rect_height(area_) / maze_.h);
+  offX_ = sfcompat::rect_left(area_) + (sfcompat::rect_width(area_) - cell_ * maze_.w) / 2;
+  offY_ = sfcompat::rect_top(area_) + (sfcompat::rect_height(area_) - cell_ * maze_.h) / 2;
 }
 
 void GameView::draw(sf::RenderTarget& rt, const sf::Font& font) {
   // Фон поля.
-  sf::RectangleShape bg(sf::Vector2f(area_.width, area_.height));
-  bg.setPosition(area_.left, area_.top);
+  sf::RectangleShape bg(sf::Vector2f(sfcompat::rect_width(area_), sfcompat::rect_height(area_)));
+  bg.setPosition(sf::Vector2f(sfcompat::rect_left(area_), sfcompat::rect_top(area_)));
   bg.setFillColor(sf::Color(30, 33, 44));
   bg.setOutlineThickness(1);
   bg.setOutlineColor(sf::Color(70, 76, 100));
@@ -104,7 +105,7 @@ void GameView::draw(sf::RenderTarget& rt, const sf::Font& font) {
 
   if (!hasRound_) {
     auto t = ui::label(font, "Ждём начала раунда…", 20, sf::Color(150, 155, 170),
-                       area_.left + area_.width / 2 - 110, area_.top + area_.height / 2 - 12);
+                       sfcompat::rect_left(area_) + sfcompat::rect_width(area_) / 2 - 110, sfcompat::rect_top(area_) + sfcompat::rect_height(area_) / 2 - 12);
     rt.draw(t);
     return;
   }
@@ -115,7 +116,7 @@ void GameView::draw(sf::RenderTarget& rt, const sf::Font& font) {
   for (int y = 0; y < maze_.h; ++y) {
     for (int x = 0; x < maze_.w; ++x) {
       if (maze_.wall(x, y)) {
-        wall.setPosition(offX_ + x * cell_, offY_ + y * cell_);
+        wall.setPosition(sf::Vector2f(offX_ + x * cell_, offY_ + y * cell_));
         rt.draw(wall);
       }
     }
@@ -124,7 +125,7 @@ void GameView::draw(sf::RenderTarget& rt, const sf::Font& font) {
   // Выход — пульсирующая яркость.
   float k = 0.5f + 0.5f * std::sin(pulse_ * 3.0f);
   sf::RectangleShape exitRect(sf::Vector2f(cell_, cell_));
-  exitRect.setPosition(offX_ + exitX_ * cell_, offY_ + exitY_ * cell_);
+  exitRect.setPosition(sf::Vector2f(offX_ + exitX_ * cell_, offY_ + exitY_ * cell_));
   exitRect.setFillColor(sf::Color(46, 170, 90, static_cast<uint8_t>(90 + 120 * k)));
   exitRect.setOutlineThickness(2);
   exitRect.setOutlineColor(sf::Color(70, 220, 120));
@@ -134,8 +135,8 @@ void GameView::draw(sf::RenderTarget& rt, const sf::Font& font) {
   for (const auto& p : players_) {
     float r = std::max(2.0f, 0.35f * cell_);
     sf::CircleShape circle(r);
-    circle.setOrigin(r, r);
-    circle.setPosition(offX_ + p.curX * cell_, offY_ + p.curY * cell_);
+    circle.setOrigin(sf::Vector2f(r, r));
+    circle.setPosition(sf::Vector2f(offX_ + p.curX * cell_, offY_ + p.curY * cell_));
     circle.setFillColor(p.color);
     circle.setOutlineThickness(2);
     circle.setOutlineColor(sf::Color(0, 0, 0, 130));
@@ -144,8 +145,8 @@ void GameView::draw(sf::RenderTarget& rt, const sf::Font& font) {
     if (!p.nick.empty()) {
       auto t = ui::label(font, p.nick, 13, sf::Color(230, 232, 240), 0, 0);
       sf::FloatRect b = t.getLocalBounds();
-      t.setOrigin(b.left + b.width / 2, 0);
-      t.setPosition(offX_ + p.curX * cell_, offY_ + p.curY * cell_ - r - 18);
+      t.setOrigin(sf::Vector2f(sfcompat::rect_left(b) + sfcompat::rect_width(b) / 2, 0));
+      t.setPosition(sf::Vector2f(offX_ + p.curX * cell_, offY_ + p.curY * cell_ - r - 18));
       rt.draw(t);
     }
   }

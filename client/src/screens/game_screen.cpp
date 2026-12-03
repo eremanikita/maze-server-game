@@ -1,3 +1,4 @@
+#include "../sfml_compat.h"
 #include "game_screen.h"
 
 #include <algorithm>
@@ -32,7 +33,7 @@ uint32_t raceMs(const Session& s) {
 
 GameScreen::GameScreen(App& app) : app_(app) {
   // Поле слева ~700 px; снизу строка статуса (26 px).
-  view_.setArea(sf::FloatRect(8, 8, App::FIELD_W - 16, App::WINDOW_H - 42));
+  view_.setArea(sf::FloatRect(sf::Vector2f(8, 8), sf::Vector2f(App::FIELD_W - 16, App::WINDOW_H - 42)));
   chatInput_.maxBytes = maze::cfg::MAX_CHAT_LEN;
 }
 
@@ -47,8 +48,9 @@ void GameScreen::onEnter() {
 void GameScreen::handleEvent(const sf::Event& e) {
   if (chatMode_) {
     // Режим ввода сообщения: буквы идут в строку, Enter — отправка, Esc — отмена.
-    if (e.type == sf::Event::KeyPressed) {
-      if (e.key.code == sf::Keyboard::Return) {
+    if (sfcompat::is_key_pressed_event(e)) {
+      const sf::Keyboard::Key code = sfcompat::key_code(e);
+      if (code == sfcompat::key_return) {
         if (!chatInput_.text.empty()) {
           app_.sendChat(static_cast<uint8_t>(maze::ChatScope::Room), chatInput_.text);
         }
@@ -56,7 +58,7 @@ void GameScreen::handleEvent(const sf::Event& e) {
         chatMode_ = false;
         return;
       }
-      if (e.key.code == sf::Keyboard::Escape) {
+      if (code == sfcompat::key_escape) {
         chatInput_.text.clear();
         chatMode_ = false;
         return;
@@ -66,42 +68,26 @@ void GameScreen::handleEvent(const sf::Event& e) {
     return;
   }
 
-  if (e.type == sf::Event::KeyPressed) {
-    switch (e.key.code) {
-      case sf::Keyboard::W:
-      case sf::Keyboard::A:
-      case sf::Keyboard::S:
-      case sf::Keyboard::D:
-      case sf::Keyboard::Up:
-      case sf::Keyboard::Left:
-      case sf::Keyboard::Down:
-      case sf::Keyboard::Right:
-        recomputeInput();
-        break;
-      case sf::Keyboard::Return:
-        chatMode_ = true;
-        chatInput_.active = true;
-        break;
-      case sf::Keyboard::Escape:
-        app_.requestLeaveRoom();
-        break;
-      default:
-        break;
+  if (sfcompat::is_key_pressed_event(e)) {
+    const sf::Keyboard::Key code = sfcompat::key_code(e);
+    if (code == sfcompat::key_w || code == sfcompat::key_a ||
+        code == sfcompat::key_s || code == sfcompat::key_d ||
+        code == sfcompat::key_up || code == sfcompat::key_left ||
+        code == sfcompat::key_down || code == sfcompat::key_right) {
+      recomputeInput();
+    } else if (code == sfcompat::key_return) {
+      chatMode_ = true;
+      chatInput_.active = true;
+    } else if (code == sfcompat::key_escape) {
+      app_.requestLeaveRoom();
     }
-  } else if (e.type == sf::Event::KeyReleased) {
-    switch (e.key.code) {
-      case sf::Keyboard::W:
-      case sf::Keyboard::A:
-      case sf::Keyboard::S:
-      case sf::Keyboard::D:
-      case sf::Keyboard::Up:
-      case sf::Keyboard::Left:
-      case sf::Keyboard::Down:
-      case sf::Keyboard::Right:
-        recomputeInput();
-        break;
-      default:
-        break;
+  } else if (sfcompat::is_key_released_event(e)) {
+    const sf::Keyboard::Key code = sfcompat::key_code(e);
+    if (code == sfcompat::key_w || code == sfcompat::key_a ||
+        code == sfcompat::key_s || code == sfcompat::key_d ||
+        code == sfcompat::key_up || code == sfcompat::key_left ||
+        code == sfcompat::key_down || code == sfcompat::key_right) {
+      recomputeInput();
     }
   }
 }
@@ -109,20 +95,16 @@ void GameScreen::handleEvent(const sf::Event& e) {
 void GameScreen::recomputeInput() {
   // Направление из зажатых клавиш (WASD + стрелки), компоненты ∈ {-1, 0, 1}.
   int dx = 0, dy = 0;
-  if (sf::Keyboard::isKeyPressed(sf::Keyboard::A) ||
-      sf::Keyboard::isKeyPressed(sf::Keyboard::Left)) {
+  if (sfcompat::key_pressed(sfcompat::key_a) || sfcompat::key_pressed(sfcompat::key_left)) {
     dx -= 1;
   }
-  if (sf::Keyboard::isKeyPressed(sf::Keyboard::D) ||
-      sf::Keyboard::isKeyPressed(sf::Keyboard::Right)) {
+  if (sfcompat::key_pressed(sfcompat::key_d) || sfcompat::key_pressed(sfcompat::key_right)) {
     dx += 1;
   }
-  if (sf::Keyboard::isKeyPressed(sf::Keyboard::W) ||
-      sf::Keyboard::isKeyPressed(sf::Keyboard::Up)) {
+  if (sfcompat::key_pressed(sfcompat::key_w) || sfcompat::key_pressed(sfcompat::key_up)) {
     dy -= 1;
   }
-  if (sf::Keyboard::isKeyPressed(sf::Keyboard::S) ||
-      sf::Keyboard::isKeyPressed(sf::Keyboard::Down)) {
+  if (sfcompat::key_pressed(sfcompat::key_s) || sfcompat::key_pressed(sfcompat::key_down)) {
     dy += 1;
   }
   dx = std::max(-1, std::min(1, dx));
@@ -167,7 +149,7 @@ void GameScreen::drawPanel(sf::RenderTarget& rt, const sf::Font& font, const Ses
   const float px = App::FIELD_W + 8;
   const float pw = App::WINDOW_W - App::FIELD_W - 16;
   sf::RectangleShape panel(sf::Vector2f(pw, App::WINDOW_H - 34));
-  panel.setPosition(px, 4);
+  panel.setPosition(sf::Vector2f(px, 4));
   panel.setFillColor(kPanelBg);
   rt.draw(panel);
 
@@ -199,8 +181,8 @@ void GameScreen::drawPanel(sf::RenderTarget& rt, const sf::Font& font, const Ses
   for (const auto& p : s.roomPlayers) {
     sf::CircleShape c(8);
     c.setFillColor(sf::Color(p.r, p.g, p.b));
-    c.setOrigin(8, 8);
-    c.setPosition(px + 20, y + 9);
+    c.setOrigin(sf::Vector2f(8, 8));
+    c.setPosition(sf::Vector2f(px + 20, y + 9));
     rt.draw(c);
     rt.draw(ui::label(font, ui::clip(p.nick + (p.id == s.selfId ? " (вы)" : ""), 18), 14,
                       sf::Color(220, 224, 235), px + 34, y));
@@ -234,14 +216,14 @@ void GameScreen::drawCountdown(sf::RenderTarget& rt, const sf::Font& font,
   auto num = ui::label(font, std::to_string(sec), 170, sf::Color(255, 210, 80), 0, 0,
                        sf::Text::Bold);
   sf::FloatRect b = num.getLocalBounds();
-  num.setOrigin(b.left + b.width / 2, b.top + b.height / 2);
-  num.setPosition(App::FIELD_W / 2, App::WINDOW_H / 2 - 50);
+  num.setOrigin(sf::Vector2f(sfcompat::rect_left(b) + sfcompat::rect_width(b) / 2, sfcompat::rect_top(b) + sfcompat::rect_height(b) / 2));
+  num.setPosition(sf::Vector2f(App::FIELD_W / 2, App::WINDOW_H / 2 - 50));
   rt.draw(num);
 
   auto t = ui::label(font, "Приготовьтесь…", 26, sf::Color(230, 232, 240), 0, 0);
   b = t.getLocalBounds();
-  t.setOrigin(b.left + b.width / 2, b.top + b.height / 2);
-  t.setPosition(App::FIELD_W / 2, App::WINDOW_H / 2 + 70);
+  t.setOrigin(sf::Vector2f(sfcompat::rect_left(b) + sfcompat::rect_width(b) / 2, sfcompat::rect_top(b) + sfcompat::rect_height(b) / 2));
+  t.setPosition(sf::Vector2f(App::FIELD_W / 2, App::WINDOW_H / 2 + 70));
   rt.draw(t);
 }
 
@@ -256,15 +238,15 @@ void GameScreen::drawWinnerBanner(sf::RenderTarget& rt, const sf::Font& font,
       s.winnerNick.empty() ? "Победителя нет" : s.winnerNick + " победил!";
   auto t = ui::label(font, title, 44, sf::Color(255, 214, 90), 0, 0, sf::Text::Bold);
   sf::FloatRect b = t.getLocalBounds();
-  t.setOrigin(b.left + b.width / 2, b.top + b.height / 2);
-  t.setPosition(App::FIELD_W / 2, App::WINDOW_H / 2 - 30);
+  t.setOrigin(sf::Vector2f(sfcompat::rect_left(b) + sfcompat::rect_width(b) / 2, sfcompat::rect_top(b) + sfcompat::rect_height(b) / 2));
+  t.setPosition(sf::Vector2f(App::FIELD_W / 2, App::WINDOW_H / 2 - 30));
   rt.draw(t);
 
   const std::string sub = "за " + ui::formatTime(s.winnerDurationMs);
   auto t2 = ui::label(font, sub, 20, sf::Color(200, 205, 218), 0, 0);
   b = t2.getLocalBounds();
-  t2.setOrigin(b.left + b.width / 2, b.top + b.height / 2);
-  t2.setPosition(App::FIELD_W / 2, App::WINDOW_H / 2 + 20);
+  t2.setOrigin(sf::Vector2f(sfcompat::rect_left(b) + sfcompat::rect_width(b) / 2, sfcompat::rect_top(b) + sfcompat::rect_height(b) / 2));
+  t2.setPosition(sf::Vector2f(App::FIELD_W / 2, App::WINDOW_H / 2 + 20));
   rt.draw(t2);
 }
 
@@ -289,7 +271,7 @@ void GameScreen::drawToasts(sf::RenderTarget& rt, const sf::Font& font, const Se
   float y = 40;
   for (const auto& toast : s.toasts) {
     sf::RectangleShape bg(sf::Vector2f(300, 44));
-    bg.setPosition(App::WINDOW_W - 316, y);
+    bg.setPosition(sf::Vector2f(App::WINDOW_W - 316, y));
     bg.setFillColor(sf::Color(26, 58, 40, 225));
     bg.setOutlineThickness(1);
     bg.setOutlineColor(sf::Color(90, 200, 130));
@@ -305,7 +287,7 @@ void GameScreen::drawToasts(sf::RenderTarget& rt, const sf::Font& font, const Se
 void GameScreen::drawChatInput(sf::RenderTarget& rt, const sf::Font& font) {
   // Строка ввода над статусной строкой.
   sf::RectangleShape bg(sf::Vector2f(App::FIELD_W - 16, 30));
-  bg.setPosition(8, App::WINDOW_H - 62);
+  bg.setPosition(sf::Vector2f(8, App::WINDOW_H - 62));
   bg.setFillColor(sf::Color(16, 18, 24, 235));
   bg.setOutlineThickness(1);
   bg.setOutlineColor(sf::Color(90, 96, 130));

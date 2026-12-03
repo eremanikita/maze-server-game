@@ -24,7 +24,15 @@ add_subdirectory(server)
 
 option(MAZE_BUILD_CLIENT "Собирать графический клиент (нужен SFML)" ON)
 if(MAZE_BUILD_CLIENT)
-  find_package(SFML 2.5 COMPONENTS graphics window system QUIET)
+  # Поддерживаются обе мажорные версии: SFML 3 (macOS/Homebrew, сборка из
+  # исходников) и SFML 2.5/2.6 (Ubuntu apt). Совместимость исходников —
+  # через client/src/sfml_compat.h (ветвление по SFML_VERSION_MAJOR).
+  # Конфиг SFML 3 требует имена компонентов с заглавной (Graphics),
+  # конфиг SFML 2.5/2.6 — в нижнем регистре (graphics) и цели sfml-*.
+  find_package(SFML 3 QUIET COMPONENTS Graphics Window System)
+  if(NOT SFML_FOUND)
+    find_package(SFML 2.5 QUIET COMPONENTS graphics window system)
+  endif()
   if(SFML_FOUND)
     message(STATUS "SFML ${SFML_VERSION_STRING} найден — клиент будет собран")
     add_subdirectory(client)

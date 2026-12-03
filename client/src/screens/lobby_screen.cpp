@@ -1,3 +1,4 @@
+#include "../sfml_compat.h"
 #include "lobby_screen.h"
 
 #include <algorithm>
@@ -46,8 +47,9 @@ void LobbyScreen::handleEvent(const sf::Event& e) {
 
   if (createMode_) {
     // Диалог создания комнаты: название, Enter — создать, Esc — отмена.
-    if (e.type == sf::Event::KeyPressed) {
-      if (e.key.code == sf::Keyboard::Return) {
+    if (sfcompat::is_key_pressed_event(e)) {
+      const sf::Keyboard::Key code = sfcompat::key_code(e);
+      if (code == sfcompat::key_return) {
         if (!roomNameInput_.text.empty()) {
           app_.requestCreateRoom(roomNameInput_.text);
         }
@@ -55,7 +57,7 @@ void LobbyScreen::handleEvent(const sf::Event& e) {
         createMode_ = false;
         return;
       }
-      if (e.key.code == sf::Keyboard::Escape) {
+      if (code == sfcompat::key_escape) {
         roomNameInput_.text.clear();
         createMode_ = false;
         return;
@@ -67,12 +69,13 @@ void LobbyScreen::handleEvent(const sf::Event& e) {
 
   if (chatMode_) {
     // Ввод сообщения: Enter — отправить, Esc — отмена.
-    if (e.type == sf::Event::KeyPressed) {
-      if (e.key.code == sf::Keyboard::Return) {
+    if (sfcompat::is_key_pressed_event(e)) {
+      const sf::Keyboard::Key code = sfcompat::key_code(e);
+      if (code == sfcompat::key_return) {
         sendLobbyChat();
         return;
       }
-      if (e.key.code == sf::Keyboard::Escape) {
+      if (code == sfcompat::key_escape) {
         chatInput_.text.clear();
         chatMode_ = false;
         return;
@@ -82,40 +85,30 @@ void LobbyScreen::handleEvent(const sf::Event& e) {
     return;
   }
 
-  if (e.type != sf::Event::KeyPressed) return;
-  switch (e.key.code) {
-    case sf::Keyboard::Up:
-      if (selected_ > 0) --selected_;
-      break;
-    case sf::Keyboard::Down:
-      if (roomCount > 0 && selected_ < static_cast<int>(roomCount) - 1) ++selected_;
-      break;
-    case sf::Keyboard::C:
-      createMode_ = true;
-      roomNameInput_.active = true;
-      break;
-    case sf::Keyboard::J:
-      if (roomCount > 0 && selected_ < static_cast<int>(roomCount)) {
-        app_.requestJoinRoom(s.lobby.rooms[selected_].id, maze::Role::Player);
-      }
-      break;
-    case sf::Keyboard::S:
-      if (roomCount > 0 && selected_ < static_cast<int>(roomCount)) {
-        app_.requestJoinRoom(s.lobby.rooms[selected_].id, maze::Role::Spectator);
-      }
-      break;
-    case sf::Keyboard::F2:
-      if (app_.hasNet()) app_.net().refreshLobby();
-      break;
-    case sf::Keyboard::Return:
-      chatMode_ = true;
-      chatInput_.active = true;
-      break;
-    case sf::Keyboard::Escape:
-      app_.requestDisconnect("Вы отключились от сервера", false);
-      break;
-    default:
-      break;
+  if (!sfcompat::is_key_pressed_event(e)) return;
+  const sf::Keyboard::Key code = sfcompat::key_code(e);
+  if (code == sfcompat::key_up) {
+    if (selected_ > 0) --selected_;
+  } else if (code == sfcompat::key_down) {
+    if (roomCount > 0 && selected_ < static_cast<int>(roomCount) - 1) ++selected_;
+  } else if (code == sfcompat::key_c) {
+    createMode_ = true;
+    roomNameInput_.active = true;
+  } else if (code == sfcompat::key_j) {
+    if (roomCount > 0 && selected_ < static_cast<int>(roomCount)) {
+      app_.requestJoinRoom(s.lobby.rooms[selected_].id, maze::Role::Player);
+    }
+  } else if (code == sfcompat::key_s) {
+    if (roomCount > 0 && selected_ < static_cast<int>(roomCount)) {
+      app_.requestJoinRoom(s.lobby.rooms[selected_].id, maze::Role::Spectator);
+    }
+  } else if (code == sfcompat::key_f2) {
+    if (app_.hasNet()) app_.net().refreshLobby();
+  } else if (code == sfcompat::key_return) {
+    chatMode_ = true;
+    chatInput_.active = true;
+  } else if (code == sfcompat::key_escape) {
+    app_.requestDisconnect("Вы отключились от сервера", false);
   }
 }
 
@@ -149,7 +142,7 @@ void LobbyScreen::draw(sf::RenderTarget& rt) {
   if (chatMode_) {
     // Строка ввода чата внизу левой части.
     sf::RectangleShape bg(sf::Vector2f(App::FIELD_W - 16, 30));
-    bg.setPosition(8, App::WINDOW_H - 62);
+    bg.setPosition(sf::Vector2f(8, App::WINDOW_H - 62));
     bg.setFillColor(sf::Color(16, 18, 24, 235));
     bg.setOutlineThickness(1);
     bg.setOutlineColor(sf::Color(90, 96, 130));
@@ -182,7 +175,7 @@ void LobbyScreen::drawRooms(sf::RenderTarget& rt, const sf::Font& font) {
     const bool sel = static_cast<int>(i) == selected_;
     if (sel) {
       sf::RectangleShape hl(sf::Vector2f(App::FIELD_W - 32, 40));
-      hl.setPosition(16, y - 4);
+      hl.setPosition(sf::Vector2f(16, y - 4));
       hl.setFillColor(sf::Color(44, 50, 74));
       hl.setOutlineThickness(1);
       hl.setOutlineColor(sf::Color(110, 160, 230));
@@ -199,7 +192,7 @@ void LobbyScreen::drawRooms(sf::RenderTarget& rt, const sf::Font& font) {
       const auto& pl = room.players[p];
       sf::CircleShape c(7);
       c.setFillColor(sf::Color(pl.r, pl.g, pl.b));
-      c.setPosition(px, y + 6);
+      c.setPosition(sf::Vector2f(px, y + 6));
       rt.draw(c);
       rt.draw(ui::label(font, ui::clip(pl.nick, 12), 13, sf::Color(200, 204, 218), px + 18, y + 3));
       px += 140;
@@ -223,7 +216,7 @@ void LobbyScreen::drawSidePanel(sf::RenderTarget& rt, const sf::Font& font) {
   const float px = App::FIELD_W + 8;
   const float pw = App::WINDOW_W - App::FIELD_W - 16;
   sf::RectangleShape panel(sf::Vector2f(pw, App::WINDOW_H - 34));
-  panel.setPosition(px, 4);
+  panel.setPosition(sf::Vector2f(px, 4));
   panel.setFillColor(kPanelBg);
   rt.draw(panel);
 
@@ -271,7 +264,7 @@ void LobbyScreen::drawRoomDialog(sf::RenderTarget& rt, const sf::Font& font) {
   const float boxW = 420, boxH = 130;
   const float bx = (App::WINDOW_W - boxW) / 2, by = (App::WINDOW_H - boxH) / 2;
   sf::RectangleShape box(sf::Vector2f(boxW, boxH));
-  box.setPosition(bx, by);
+  box.setPosition(sf::Vector2f(bx, by));
   box.setFillColor(sf::Color(24, 26, 34));
   box.setOutlineThickness(2);
   box.setOutlineColor(sf::Color(110, 160, 230));

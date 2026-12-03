@@ -5,30 +5,25 @@
 #include <cstdio>
 #include <sys/types.h>
 
+#include "sfml_compat.h"
+
 namespace client::ui {
 
-sf::String utf8(const std::string& s) {
-  std::basic_string<sf::Uint32> u32;
-  sf::Utf8::toUtf32(s.begin(), s.end(), std::back_inserter(u32));
-  return sf::String(u32);
-}
+sf::String utf8(const std::string& s) { return sfcompat::utf8_to_string(s); }
 
 sf::Text label(const sf::Font& font, const std::string& s, unsigned size,
                const sf::Color& color, float x, float y, sf::Text::Style style) {
-  sf::Text t;
-  t.setFont(font);
-  t.setString(utf8(s));
-  t.setCharacterSize(size);
+  sf::Text t = sfcompat::make_text(font, utf8(s), size);
   t.setFillColor(color);
   t.setStyle(style);
-  t.setPosition(x, y);
+  t.setPosition(sf::Vector2f(x, y));
   return t;
 }
 
 namespace {
 
 // Дописать кодовую точку в конец UTF-8 строки.
-void appendUtf32(std::string& s, sf::Uint32 cp) {
+void appendUtf32(std::string& s, sfcompat::char32 cp) {
   if (cp < 0x80) {
     s.push_back(static_cast<char>(cp));
   } else if (cp < 0x800) {
@@ -60,14 +55,15 @@ bool isUtf8Start(uint8_t b) { return (b & 0xC0) != 0x80; }
 } // namespace
 
 void TextInput::handleEvent(const sf::Event& e) {
-  if (e.type == sf::Event::TextEntered) {
-    sf::Uint32 cp = e.text.unicode;
+  if (sfcompat::is_text_entered(e)) {
+    auto cp = sfcompat::text_unicode(e);
     // Управляющие символы обрабатываются на уровне KeyPressed экрана.
     if (cp < 32 || cp == 127) return;
     std::string tmp = text;
     appendUtf32(tmp, cp);
     if (tmp.size() <= maxBytes) text = std::move(tmp);
-  } else if (e.type == sf::Event::KeyPressed && e.key.code == sf::Keyboard::BackSpace) {
+  } else if (sfcompat::is_key_pressed_event(e) &&
+             sfcompat::key_code(e) == sfcompat::key_backspace) {
     eraseLastUtf8(text);
   }
 }
@@ -76,7 +72,7 @@ void drawStatusBar(sf::RenderTarget& rt, const sf::Font& font,
                    const std::string& text, bool isError,
                    float windowW, float windowH) {
   sf::RectangleShape bg(sf::Vector2f(windowW, 26));
-  bg.setPosition(0, windowH - 26);
+  bg.setPosition(sf::Vector2f(0, windowH - 26));
   bg.setFillColor(sf::Color(12, 13, 18, 235));
   rt.draw(bg);
   sf::Color color = isError ? sf::Color(232, 88, 88) : sf::Color(170, 175, 190);
