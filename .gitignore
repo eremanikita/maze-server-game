@@ -15,8 +15,8 @@ compile_commands.json
 *.tmpdir/
 .nfs*
 
-# Скриншоты самотеста
-*.png
+# Скриншоты самотеста (в docs/img — не игнорировать)
+screenshots/
 
 # IDE
 .vscode/
