@@ -12,6 +12,8 @@ data/
 *.so
 compile_commands.json
 .cache/
+*.tmpdir/
+.nfs*
 
 # Скриншоты самотеста
 *.png
