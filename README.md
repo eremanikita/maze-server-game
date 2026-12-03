@@ -49,8 +49,17 @@
 
 ## Сборка
 
-Зависимости (Ubuntu 22.04): `build-essential cmake libsfml-dev` (клиент),
-`xvfb` — для headless-самотеста клиента.
+Зависимости:
+
+| Платформа | Команда установки |
+|---|---|
+| Ubuntu/Debian | `sudo apt install build-essential cmake libsfml-dev` |
+| macOS (Homebrew) | `brew install cmake sfml` |
+| Arch | `sudo pacman -S cmake sfml` |
+| Fedora | `sudo dnf install cmake make gcc-c++ sfml-devel` |
+
+Для сервера и бота графические библиотеки не нужны: достаточно компилятора
+C++17 и CMake ≥ 3.16 (`xvfb` — только для headless-самотеста клиента).
 
 ```bash
 cmake -S . -B build
@@ -58,8 +67,9 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure   # юнит-тесты
 ```
 
-Каталог сборки: `build/`. Если SFML не найден, сервер и бот собираются без
-клиента (`-DMAZE_BUILD_CLIENT=OFF`).
+Если команда `cmake` не найдена — см. таблицу выше, пакет так и называется
+`cmake`. Каталог сборки: `build/`. Если SFML не найден, сервер и бот
+собираются без клиента (`-DMAZE_BUILD_CLIENT=OFF`).
 
 ## Запуск
 
