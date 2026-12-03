@@ -27,6 +27,9 @@ int tcp_connect(const std::string& host, uint16_t port, int timeout_ms, std::str
 // Привязанный UDP-сокет; port=0 — системный порт. Неблокирующий.
 int udp_socket(uint16_t port, std::string& err);
 
+// Локальный порт сокета (getsockname) — для логов и тестов. 0 — ошибка.
+uint16_t local_port(int fd, std::string& err);
+
 void set_nonblock(int fd, bool on = true);
 void set_nodelay(int fd);            // TCP_NODELAY для интерактивного канала
 void close_fd(int fd);

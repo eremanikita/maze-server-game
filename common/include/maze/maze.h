@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "maze/util.h"
+#include "maze/version.h"
 
 namespace maze {
 
