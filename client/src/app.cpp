@@ -60,7 +60,11 @@ App::App(const Options& opts) : opts_(opts) {
   if (!fontOk_) {
     fontOk_ = sfcompat::font_load(font_, "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
   }
-  window_.create(sfcompat::video_mode(WINDOW_W, WINDOW_H), "Maze Race — Сетевой лабиринт",
+  // Заголовок: sf::String из const char* трактуется как ANSI — на macOS
+  // кириллица в заголовке доходила до NSWindow setTitle мусором и роняла
+  // приложение. Строим строку из UTF-8 явно.
+  window_.create(sfcompat::video_mode(WINDOW_W, WINDOW_H),
+                 sfcompat::utf8_to_string("Maze Race — Сетевой лабиринт"),
                  sfcompat::style_fixed());
   window_.setFramerateLimit(60);
 }
