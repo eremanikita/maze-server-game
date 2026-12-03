@@ -9,6 +9,7 @@
 #include "chat.h"
 #include "maze/maze.h"
 #include "maze/protocol.h"
+#include "net_client.h"
 #include "screens/screen.h"
 
 namespace client {
@@ -95,6 +96,8 @@ class App {
   const Options& options() const { return opts_; }
   sf::Font& font() { return font_; }
   double now() const { return t_; }
+  bool hasNet() const { return net_ != nullptr; }
+  NetClient& net() { return *net_; }
   void quit();                 // закрыть окно и завершить цикл
 
   void setStatus(const std::string& text, bool isError = false);
@@ -120,6 +123,14 @@ class App {
   void tickTimers(float dt);
   void applySwitch();
 
+  // --- сеть ---
+  void pumpNetwork();     // забрать кадры из очереди и обработать события
+  void handleFrame(const maze::Frame& f);
+  void applyState(const maze::MState& st);   // STATE: дедупликация по seq
+  void autopilot();       // --login/--pass и --room: авто-действия после WELCOME
+  void heartbeat();       // UDP_BIND до первого STATE, INPUT 2 Гц, PING 1 Гц
+  static uint32_t nowMs32();   // steady-часы в мс для PING/PONG
+
   // --- самотест ---
   void setupOfflineRound();     // синтетический ROUND_START без сервера
   void stepOffline(float dt);   // синтетические STATE по маршруту BFS
@@ -134,26 +145,38 @@ class App {
   sf::Clock frameClock_;
 
   Session session_;
+  std::unique_ptr<NetClient> net_;
   std::unique_ptr<Screen> screen_;
   ScreenId pendingScreen_ = ScreenId::Connect;
   bool pendingSwitch_ = false;
 
   double t_ = 0;               // время сессии, с
 
-  // Направление ввода игрока (для INPUT по UDP).
+  // Направление ввода игрока (для INPUT по UDP) и таймеры сердцебиений.
   int inputDx_ = 0, inputDy_ = 0;
+  double lastInputAt_ = -10;
+  double lastBindAt_ = -10;
+  double lastPingAt_ = -10;
+
+  // Автопилот комнаты по --room.
+  bool autoCreated_ = false;
+  double autoNextTry_ = 0;
+  double welcomeAt_ = -100;
+  bool loginSent_ = false;
 
   // Офлайн-самотест.
   bool offline_ = false;
   double offlineT_ = 0;
   uint32_t offlineSeq_ = 0;
+  bool offlineOverlays_ = false;   // синтетические оверлеи уже включены
   std::vector<maze::Cell> offlinePathA_, offlinePathB_;
 
   // Общие параметры самотеста.
   bool selftest_ = false;
   int selftestNeed_ = 0;
-  int selftestStates_ = 0;
-  int selftestFrames_ = 0;
+  int selftestStates_ = 0;       // применённых STATE (сетевой сценарий)
+  int selftestFrames_ = 0;       // отрисованных кадров (офлайн)
+  int selftestRoomFrames_ = 0;   // кадров, отрисованных в комнате (сеть)
   double selftestDeadline_ = 60;
   int exitCode_ = 0;
 };

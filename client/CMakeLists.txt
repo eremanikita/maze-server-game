@@ -8,9 +8,11 @@ find_package(Threads REQUIRED)
 set(MAZE_CLIENT_SOURCES
   src/main.cpp
   src/app.cpp
+  src/net_client.cpp
   src/game_view.cpp
   src/chat.cpp
   src/ui.cpp
+  src/screens/connect_screen.cpp
   src/screens/game_screen.cpp)
 
 add_executable(maze_client ${MAZE_CLIENT_SOURCES})

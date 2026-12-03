@@ -4,11 +4,13 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <string>
 
 #include "maze/maze.h"
 #include "maze/version.h"
+#include "screens/connect_screen.h"
 #include "screens/game_screen.h"
 
 #ifndef MAZE_ASSETS_DIR
@@ -80,8 +82,9 @@ std::unique_ptr<Screen> App::makeScreen(ScreenId id) {
     case ScreenId::Game:
       return std::make_unique<GameScreen>(*this);
     case ScreenId::Connect:
+      return std::make_unique<ConnectScreen>(*this);
     case ScreenId::Lobby:
-      // Экраны подключения и лобби появятся вместе с сетевым слоем.
+      // Экран лобби появится в следующем коммите.
       return nullptr;
   }
   return nullptr;
@@ -104,7 +107,8 @@ int App::run() {
   }
   selftest_ = opts_.selftestFrames >= 0;
   selftestNeed_ = std::max(1, opts_.selftestFrames);
-  selftestDeadline_ = 60.0;
+  // Дедлайн с запасом на реальную скорость отрисовки (60 кадров/с).
+  selftestDeadline_ = 15.0 + selftestNeed_ / 50.0;
 
   if (selftest_) {
     if (opts_.host.empty()) {
@@ -114,9 +118,10 @@ int App::run() {
       switchScreen(ScreenId::Game);
       applySwitch();
     } else {
-      // Сетевой самотест появится вместе с сетевым слоем.
-      std::fprintf(stderr, "maze_client: сетевой самотест появится после сетевого слоя\n");
-      return 2;
+      // Сетевой самотест: подключаемся сразу, WELCOME переведёт в лобби.
+      requestConnect(opts_.host, opts_.port, opts_.udpPort,
+                     opts_.nick.empty() ? std::string("selftester") : opts_.nick);
+      selftestDeadline_ = t_ + 60.0;   // сценарий целиком должен успеть
     }
   }
 
@@ -138,6 +143,7 @@ int App::run() {
     window_.clear(kBg);
     if (screen_) screen_->draw(window_);
     ++selftestFrames_;
+    if (session_.inRoom) ++selftestRoomFrames_;   // сетевой сценарий: кадры в комнате
 
     if (selftest_) {
       if (selftestSatisfied()) {
@@ -155,7 +161,15 @@ int App::run() {
 
 void App::update(float dt) {
   t_ += dt;
-  if (offline_) stepOffline(dt);
+  if (offline_) {
+    stepOffline(dt);
+  } else if (net_) {
+    pumpNetwork();
+    if (net_) {          // pumpNetwork может разобрать соединение
+      autopilot();
+      heartbeat();
+    }
+  }
   tickTimers(dt);
   applySwitch();
   if (screen_) screen_->update(dt);
@@ -236,6 +250,7 @@ void App::setupOfflineRound() {
   offlinePathB_ = mz.path(mz.startB, mz.exit_);
   offlineT_ = 0;
   offlineSeq_ = 0;
+  offlineOverlays_ = false;
 }
 
 void App::stepOffline(float dt) {
@@ -270,11 +285,28 @@ void App::stepOffline(float dt) {
   session_.state = st;
   ++session_.stateVersion;
   ++selftestStates_;
+
+  // Синтетические оверлеи (только самотест): баннер победителя, тост ачивки
+  // и сообщения чата — чтобы CI проверял их отрисовку без сервера.
+  if (!offlineOverlays_ && raceT > 0.5) {
+    offlineOverlays_ = true;
+    Session& s = session_;
+    s.winnerTimer = 5.0f;
+    s.winnerNick = s.roomPlayers.empty() ? std::string("Игрок") : s.roomPlayers[0].nick;
+    s.winnerDurationMs = 12345;
+    s.chat.push(1, "Боб", "почти у выхода!", offlineT_);
+    s.chat.push(1, "Алиса", "догоняю!", offlineT_);
+    s.chat.push(0, "Server", "Добро пожаловать в Maze Race", offlineT_);
+    Session::Toast toast{"Спринтер", "выиграть раунд быстрее 15 с", 5.0f};
+    s.toasts.push_back(std::move(toast));
+  }
 }
 
 bool App::selftestSatisfied() const {
+  // Офлайн: достаточно N отрисованных кадров.
+  // Сеть: N кадров после входа в комнату (STATE зависит от второго игрока).
   if (offline_) return selftestFrames_ >= selftestNeed_;
-  return session_.inRoom && session_.hasState && selftestStates_ >= selftestNeed_;
+  return session_.inRoom && selftestRoomFrames_ >= selftestNeed_;
 }
 
 void App::saveScreenshot() {
@@ -300,35 +332,326 @@ void App::saveScreenshot() {
 void App::finishSelftest(int code) {
   exitCode_ = code;
   if (code == 0) {
-    std::printf("SELFTEST: OK (%s, кадров отрисовано: %d, STATE применено: %d)\n",
-                offline_ ? "офлайн" : "сеть", selftestFrames_, selftestStates_);
+    std::printf(
+        "SELFTEST: OK (%s; кадров: %d, в комнате: %d, STATE: %d)\n",
+        offline_ ? "офлайн" : "сеть", selftestFrames_, selftestRoomFrames_, selftestStates_);
   } else {
-    std::fprintf(stderr, "SELFTEST: провал (таймаут или ошибка сценария)\n");
+    std::fprintf(stderr, "SELFTEST: провал (таймаут; кадров: %d, в комнате: %d, STATE: %d)\n",
+                 selftestFrames_, selftestRoomFrames_, selftestStates_);
   }
   window_.close();
 }
 
-// --- Действия экранов (сетевой слой появится следующим коммитом) ---
+// --- Действия экранов ---
 
-void App::requestConnect(const std::string&, uint16_t, uint16_t, const std::string&) {
-  setStatus("Сетевой слой ещё не подключён (этап разработки)", true);
+void App::requestConnect(const std::string& host, uint16_t tcpPort, uint16_t udpPort,
+                         const std::string& nick) {
+  if (net_) {   // предыдущее соединение, если было
+    net_->disconnect();
+    net_.reset();
+  }
+  auto net = std::make_unique<NetClient>();
+  std::string err;
+  if (!net->connect(host, tcpPort, udpPort, err)) {
+    setStatus("Не удалось подключиться к " + host + ":" + std::to_string(tcpPort) +
+                  (err.empty() ? "" : ": " + err),
+              true);
+    return;
+  }
+  // Новая сессия: чистое состояние, HELLO уходит сразу.
+  session_ = Session{};
+  session_.selfNick = nick;
+  net_ = std::move(net);
+  loginSent_ = false;
+  autoCreated_ = false;
+  autoNextTry_ = 0;
+  welcomeAt_ = -100;
+  lastInputAt_ = -10;
+  lastBindAt_ = -10;
+  lastPingAt_ = -10;
+  inputDx_ = inputDy_ = 0;
+  setStatus("Подключение к " + host + ":" + std::to_string(tcpPort) + "…");
+  net_->hello(nick);
 }
 
 void App::requestDisconnect(const std::string& reason, bool isError) {
-  setStatus(reason, isError);
+  if (net_) {
+    net_->disconnect();
+    net_.reset();
+  }
+  // Возврат к экрану подключения; переподключение — вручную.
+  session_ = Session{};
+  if (!reason.empty()) setStatus(reason, isError);
+  switchScreen(ScreenId::Connect);
 }
 
-void App::requestCreateRoom(const std::string&) {}
+void App::requestCreateRoom(const std::string& name) {
+  if (net_) net_->createRoom(name);
+  setStatus("Создаём комнату «" + name + "»…");
+}
 
-void App::requestJoinRoom(uint32_t, maze::Role) {}
+void App::requestJoinRoom(uint32_t id, maze::Role role) {
+  if (net_) net_->joinRoom(id, role);
+  setStatus("Входим в комнату #" + std::to_string(id) + "…");
+}
 
-void App::requestLeaveRoom() { setStatus("Покидаем комнату…"); }
+void App::requestLeaveRoom() {
+  if (session_.inRoom && net_) {
+    net_->leaveRoom();
+    setStatus("Покидаем комнату…");
+  }
+}
 
-void App::sendChat(uint8_t, const std::string&) {}
+void App::sendChat(uint8_t scope, const std::string& text) {
+  if (net_ && !text.empty()) net_->chat(scope, ui::clip(text, maze::cfg::MAX_CHAT_LEN));
+}
 
 void App::setGameInput(int dx, int dy) {
+  const bool changed = (dx != inputDx_) || (dy != inputDy_);
   inputDx_ = dx;
   inputDy_ = dy;
+  // INPUT отправляется при изменении направления; heartbeat добьёт паузы.
+  if (changed && net_ && session_.inRoom && session_.role == maze::Role::Player) {
+    net_->sendInput(static_cast<int8_t>(dx), static_cast<int8_t>(dy));
+    lastInputAt_ = t_;
+  }
+}
+
+// --- Сеть: обработка входящих кадров ---
+
+void App::pumpNetwork() {
+  if (!net_) return;
+  maze::Frame f;
+  while (net_->takeFrame(f)) {
+#ifndef MAZE_CLIENT_NO_DEBUG
+    // Отладка интеграции: MAZE_CLIENT_DEBUG=1 печатает входящие кадры в stderr.
+    if (std::getenv("MAZE_CLIENT_DEBUG") != nullptr) {
+      std::fprintf(stderr, "[dbg] RX type=%02x size=%zu\n",
+                   static_cast<unsigned>(f.type), f.payload.size());
+    }
+#endif
+    handleFrame(f);
+  }
+  if (net_ && !net_->alive()) {
+    std::string reason = net_->error();
+    requestDisconnect(reason.empty() ? "Соединение потеряно" : reason, true);
+  }
+}
+
+uint32_t App::nowMs32() {
+  using namespace std::chrono;
+  return static_cast<uint32_t>(
+      duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
+}
+
+void App::handleFrame(const maze::Frame& f) {
+  const uint8_t* p = f.payload.data();
+  const size_t n = f.payload.size();
+  Session& s = session_;
+  switch (f.type) {
+    case maze::Msg::Welcome: {
+      maze::MWelcome m;
+      if (!decode(p, n, m)) break;
+      s.welcome = m;
+      s.connected = true;
+      welcomeAt_ = t_;
+      setStatus("Подключено к «" + m.serverName + "»" +
+                (m.motd.empty() ? "" : " — " + m.motd));
+      switchScreen(ScreenId::Lobby);
+      break;
+    }
+    case maze::Msg::Error: {
+      maze::MError m;
+      if (!decode(p, n, m)) break;
+      setStatus("Ошибка " + std::to_string(m.code) + ": " + m.text, true);
+      break;
+    }
+    case maze::Msg::LobbySync: {
+      maze::MLobbySync m;
+      if (!decode(p, n, m)) break;
+      s.lobby = std::move(m);
+      s.lobbyReceived = true;
+      s.lobbyAt = t_;
+      break;
+    }
+    case maze::Msg::RoomJoined: {
+      maze::MRoomJoined m;
+      if (!decode(p, n, m)) break;
+      s.inRoom = true;
+      s.roomId = m.room;
+      s.role = static_cast<maze::Role>(m.role);
+      s.selfId = m.selfId;
+      s.roomPlayers = std::move(m.players);
+      s.spectators = m.spectators;
+      s.roomState = 0;
+      s.hasRound = false;
+      ++s.roundVersion;      // вид сбрасывается до «ждём раунда»
+      s.hasState = false;
+      s.state = maze::MState{};
+      ++s.stateVersion;
+      s.winnerTimer = 0;
+      lastBindAt_ = -10;     // UDP_BIND уйдёт в ближайшем update
+      setStatus(s.role == maze::Role::Spectator
+                    ? "Вы вошли в комнату #" + std::to_string(m.room) + " как зритель"
+                    : "Вы вошли в комнату #" + std::to_string(m.room));
+      switchScreen(ScreenId::Game);
+      break;
+    }
+    case maze::Msg::RoomLeft: {
+      maze::MRoomLeft m;
+      if (!decode(p, n, m)) break;
+      s.inRoom = false;
+      s.hasRound = false;
+      ++s.roundVersion;
+      s.hasState = false;
+      s.state = maze::MState{};
+      ++s.stateVersion;
+      s.winnerTimer = 0;
+      s.toasts.clear();
+      setStatus(m.reason == 1 ? "Комната закрыта сервером" : "Вы покинули комнату");
+      switchScreen(ScreenId::Lobby);
+      break;
+    }
+    case maze::Msg::RoomUpdate: {
+      maze::MRoomUpdate m;
+      if (!decode(p, n, m)) break;
+      s.roomPlayers = std::move(m.players);
+      s.roomState = m.state;
+      s.spectators = m.spectators;
+      break;
+    }
+    case maze::Msg::RoundStart: {
+      maze::MRoundStart m;
+      if (!decode(p, n, m)) break;
+      s.round = std::move(m);
+      s.hasRound = true;
+      ++s.roundVersion;
+      s.hasState = false;
+      s.state = maze::MState{};
+      ++s.stateVersion;
+      s.winnerTimer = 0;
+      break;
+    }
+    case maze::Msg::RoundEnd: {
+      maze::MRoundEnd m;
+      if (!decode(p, n, m)) break;
+      // winner — слот игрока (списки идут в порядке слотов); 0xFF — нет.
+      if (m.winner == maze::NO_WINNER || m.winner >= s.roomPlayers.size()) {
+        s.winnerNick.clear();
+      } else {
+        s.winnerNick = s.roomPlayers[m.winner].nick;
+      }
+      s.winnerTimer = 5.0f;
+      s.winnerDurationMs = m.durationMs;
+      // Обновляем счёт из строк результата.
+      for (const auto& row : m.rows) {
+        for (auto& pl : s.roomPlayers) {
+          if (pl.id == row.id) pl.wins = row.wins;
+        }
+      }
+      break;
+    }
+    case maze::Msg::ChatMsg: {
+      maze::MChatMsg m;
+      if (!decode(p, n, m)) break;
+      s.chat.push(m.scope, m.from, m.text, t_);
+      break;
+    }
+    case maze::Msg::Achievement: {
+      maze::MAchievement m;
+      if (!decode(p, n, m)) break;
+      Session::Toast toast{m.title, m.desc, 5.0f};
+      s.toasts.push_back(std::move(toast));
+      if (s.toasts.size() > 4) s.toasts.erase(s.toasts.begin());
+      break;
+    }
+    case maze::Msg::Pong: {
+      maze::MPong m;
+      if (!decode(p, n, m)) break;
+      s.rttMs = static_cast<int>(nowMs32() - m.t);   // арифметика по модулю 2^32
+      s.pongAt = t_;
+      break;
+    }
+    case maze::Msg::Bye: {
+      maze::MBye m;
+      if (!decode(p, n, m)) break;
+      requestDisconnect("Сервер выключается (причина " + std::to_string(m.reason) + ")",
+                        false);
+      break;
+    }
+    case maze::Msg::State: {
+      maze::MState m;
+      if (!decode(p, n, m)) break;
+      applyState(m);
+      break;
+    }
+    default:
+      break;   // неизвестный тип игнорируем
+  }
+}
+
+void App::applyState(const maze::MState& st) {
+  Session& s = session_;
+  // Первый STATE означает успешную UDP-привязку — повторять бинды не нужно.
+  s.hasState = true;
+  if (!s.hasRound) return;                       // STATE до ROUND_START
+  if (st.round != s.round.round) return;         // чужой/прошлый раунд
+  if (st.seq <= s.state.seq) return;             // дубль или отставание
+  s.state = st;
+  ++s.stateVersion;
+  ++selftestStates_;
+}
+
+void App::autopilot() {
+  if (!net_ || !session_.connected) return;
+  // Авторизация по ключам CLI — один раз после WELCOME.
+  if (!loginSent_ && !opts_.login.empty()) {
+    net_->login(opts_.login, opts_.pass);
+    loginSent_ = true;
+    setStatus("Авторизация: " + opts_.login + "…");
+  }
+  // Комната по --room: ждём первое лобби (или 1.5 с) и входим/создаём.
+  if (opts_.room.empty() || session_.inRoom) return;
+  const bool lobbyReady = session_.lobbyReceived || (t_ - welcomeAt_ > 1.5);
+  if (!lobbyReady || t_ < autoNextTry_) return;
+  for (const auto& room : session_.lobby.rooms) {
+    if (room.name == opts_.room) {
+      net_->joinRoom(room.id, opts_.spectator ? maze::Role::Spectator : maze::Role::Player);
+      autoNextTry_ = t_ + 1.0;
+      return;
+    }
+  }
+  if (!opts_.spectator && !autoCreated_) {
+    net_->createRoom(opts_.room);
+    autoCreated_ = true;
+    autoNextTry_ = t_ + 1.0;
+    return;
+  }
+  // Комната ещё не видна — обновляем лобби раз в 2 с.
+  if (t_ - session_.lobbyAt > 2.0) {
+    net_->refreshLobby();
+    session_.lobbyAt = t_;
+  }
+}
+
+void App::heartbeat() {
+  if (!net_ || !session_.connected) return;
+  const Session& s = session_;
+  // UDP_BIND: после входа в комнату, повтор каждые 2 с до первого STATE.
+  if (s.inRoom && !s.hasState && t_ - lastBindAt_ >= 2.0) {
+    net_->udpBind(s.welcome.token);
+    lastBindAt_ = t_;
+  }
+  // INPUT: heartbeat 2 Гц (само направление уходит при изменении).
+  if (s.inRoom && s.role == maze::Role::Player && t_ - lastInputAt_ >= 0.5) {
+    net_->sendInput(static_cast<int8_t>(inputDx_), static_cast<int8_t>(inputDy_));
+    lastInputAt_ = t_;
+  }
+  // PING 1 Гц для RTT в HUD.
+  if (t_ - lastPingAt_ >= 1.0) {
+    net_->sendPing(nowMs32());
+    lastPingAt_ = t_;
+  }
 }
 
 } // namespace client
