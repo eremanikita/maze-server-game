@@ -424,7 +424,8 @@ void App::setGameInput(int dx, int dy) {
 void App::pumpNetwork() {
   if (!net_) return;
   maze::Frame f;
-  while (net_->takeFrame(f)) {
+  // handleFrame может разобрать соединение (BYE/разрыв): проверяем net_ каждый виток.
+  while (net_ && net_->takeFrame(f)) {
 #ifndef MAZE_CLIENT_NO_DEBUG
     // Отладка интеграции: MAZE_CLIENT_DEBUG=1 печатает входящие кадры в stderr.
     if (std::getenv("MAZE_CLIENT_DEBUG") != nullptr) {
