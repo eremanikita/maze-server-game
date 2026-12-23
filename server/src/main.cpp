@@ -80,6 +80,12 @@ bool parse_args(int argc, char** argv, srv::Options& opt) {
 int main(int argc, char** argv) {
   srv::Options opt;
   if (!parse_args(argc, argv, opt)) return 0;
+  // Сокеты: WSAStartup на Windows (на POSIX — no-op).
+  std::string sock_err;
+  if (!maze::net::init(sock_err)) {
+    srv::slog("[server] сокеты недоступны: %s", sock_err.c_str());
+    return 1;
+  }
   // Каталог данных создаётся при старте (std::filesystem).
   std::error_code ec;
   std::filesystem::create_directories(opt.data_dir, ec);

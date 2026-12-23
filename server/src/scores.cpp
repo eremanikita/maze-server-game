@@ -15,6 +15,7 @@ bool ScoresDb::load(const std::string& path) {
   if (!f) return true;  // файла нет — пустая таблица
   std::string line;
   while (std::getline(f, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();  // CRLF-файл
     if (line.empty() || line[0] == '#') continue;
     // Ник может содержать пробелы: число побед — после ПОСЛЕДНЕГО пробела.
     auto sp = line.rfind(' ');

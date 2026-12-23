@@ -32,6 +32,7 @@ bool AuthDb::load(const std::string& path) {
   if (!f) return true;  // нет файла — пустая база, это не ошибка
   std::string line;
   while (std::getline(f, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();  // CRLF-файл
     if (line.empty() || line[0] == '#') continue;
     std::istringstream is(line);
     std::string login, salt, hash;

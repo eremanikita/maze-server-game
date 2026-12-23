@@ -4,7 +4,6 @@
 
 #include <cmath>
 #include <csignal>
-#include <cerrno>
 #include <cstring>
 
 #include "log.h"
@@ -70,27 +69,26 @@ uint64_t GameServer::allocate_token() const {
 
 // ---------- event loop ----------
 
-void GameServer::rebuild_poll(std::vector<struct pollfd>& fds,
+void GameServer::rebuild_poll(std::vector<maze::net::PollEntry>& fds,
                               std::map<int, Connection*>& by_fd) {
   fds.clear();
   by_fd.clear();
   // Порядок фиксирован: [0] — слушающий TCP, [1] — UDP, далее клиенты.
-  fds.push_back({listen_fd_, POLLIN, 0});
-  fds.push_back({udp_fd_, POLLIN, 0});
+  fds.push_back({listen_fd_, false, false, false, false});
+  fds.push_back({udp_fd_, false, false, false, false});
   for (const auto& [cid, c] : conns_) {
-    fds.push_back({c->fd, POLLIN, 0});
+    fds.push_back({c->fd, false, false, false, false});
     by_fd[c->fd] = c.get();
   }
 }
 
 void GameServer::on_accept() {
   for (;;) {  // принимаем все ожидающие соединения (сокет неблокирующий)
-    int fd = ::accept(listen_fd_, nullptr, nullptr);
+    std::string err;
+    int fd = maze::net::accept_conn(listen_fd_, err);
     if (fd < 0) {
-      if (errno == EINTR) continue;
-      if (errno == EAGAIN || errno == EWOULDBLOCK) return;  // очередь пуста
-      slog("[warn] accept: %s", std::strerror(errno));
-      return;
+      if (!err.empty()) slog("[warn] %s", err.c_str());
+      return;  // очередь пуста (err пустая) или ошибка
     }
     if (conns_.size() >= maze::cfg::MAX_CONNS) {
       // Лимит соединений: ERROR(9) и вежливое закрытие.
@@ -121,7 +119,7 @@ void GameServer::on_tcp_readable(Connection& c) {
   uint8_t buf[4096];
   for (;;) {
     std::string err;
-    ssize_t k = maze::net::recv_some(c.fd, buf, sizeof(buf), err);
+    maze::net::ssize k = maze::net::recv_some(c.fd, buf, sizeof(buf), err);
     if (k > 0) {
       c.acc.feed(buf, static_cast<size_t>(k));
       // Разбираем все готовые кадры; обработчик может закрыть соединение.
@@ -155,7 +153,7 @@ void GameServer::on_udp_readable() {
     std::vector<uint8_t> data;
     maze::net::UdpPeer from;
     std::string err;
-    ssize_t k = maze::net::udp_recv(udp_fd_, data, from, err);
+    maze::net::ssize k = maze::net::udp_recv(udp_fd_, data, from, err);
     if (k < 0) {
       if (err.empty()) return;  // EAGAIN — датаграмм нет
       slog("[warn] udp recv: %s", err.c_str());
@@ -674,7 +672,7 @@ int GameServer::run() {
 
   start_ = std::chrono::steady_clock::now();
   double next_tick = kTickMs;  // первый тик — через период
-  std::vector<struct pollfd> fds;
+  std::vector<maze::net::PollEntry> fds;
   std::map<int, Connection*> by_fd;
 
   while (g_stop == 0) {
@@ -682,22 +680,21 @@ int GameServer::run() {
     // Таймаут — до следующего тика (не больше секунды на всякий случай).
     double left = next_tick - static_cast<double>(now_ms());
     int timeout = left <= 0.0 ? 0 : static_cast<int>(std::ceil(left));
-    int n = ::poll(fds.data(), static_cast<nfds_t>(fds.size()), timeout);
+    std::string perr;
+    int n = maze::net::wait_events(fds.data(), fds.size(), timeout, perr);
     if (n < 0) {
-      if (errno == EINTR) continue;  // сигнал — проверим g_stop на вершине цикла
-      slog("[server] poll: %s", std::strerror(errno));
+      slog("[server] %s", perr.c_str());
       break;
     }
     if (n > 0) {
-      if (fds[0].revents & POLLIN) on_accept();
-      if (fds[1].revents & POLLIN) on_udp_readable();
+      if (fds[0].readable) on_accept();
+      if (fds[1].readable) on_udp_readable();
       for (size_t i = 2; i < fds.size(); ++i) {
-        if (fds[i].revents == 0) continue;
+        if (!fds[i].readable && !fds[i].error) continue;
         // Соединение могли закрыть при обработке предыдущего fd — ищем заново.
         auto it = by_fd.find(fds[i].fd);
         if (it == by_fd.end()) continue;
-        if (fds[i].revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL))
-          on_tcp_readable(*it->second);
+        on_tcp_readable(*it->second);   // читаемость включает HUP/ошибки
       }
     }
     // Тики: догоняем до расписания (не более секунды «долга» за раз).

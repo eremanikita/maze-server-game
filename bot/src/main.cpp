@@ -2,6 +2,8 @@
 #include <cstdio>
 
 #include "bot.hpp"
+
+#include "maze/net.h"
 #include "cli.hpp"
 
 int main(int argc, char** argv) {
@@ -17,6 +19,13 @@ int main(int argc, char** argv) {
     }
     std::fprintf(stderr, "maze_bot: %s\n\n%s", err.c_str(), bot::usage_text().c_str());
     return 1;    // ошибка аргументов
+  }
+
+  // Сокеты: WSAStartup на Windows (на POSIX — no-op).
+  std::string sock_err;
+  if (!maze::net::init(sock_err)) {
+    std::fprintf(stderr, "maze_bot: сокеты недоступны: %s\n", sock_err.c_str());
+    return 1;
   }
 
   bot::Bot runner(opt);

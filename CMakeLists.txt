@@ -12,6 +12,12 @@ endif()
 
 add_compile_options(-Wall -Wextra)
 
+if(WIN32)
+  # MinGW + msvcrt: printf без %zu/позиционных аргументов; ANSI-stdio
+  # включает полноценный printf (MSVC-сборке определение безвредно).
+  add_compile_definitions(__USE_MINGW_ANSI_STDIO=1)
+endif()
+
 # Регистрация тестов должна идти ДО add_subdirectory,
 # иначе add_test из подкаталогов не попадают в ctest.
 enable_testing()

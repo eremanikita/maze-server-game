@@ -1,7 +1,8 @@
 #pragma once
-// Однопоточный авторитарный сервер: единый event loop на poll().
-// В poll-наборе: слушающий TCP-сокет, все клиентские TCP-fd, один UDP-сокет.
-// Таймаут poll — до ближайшего тика 30 Гц (std::chrono::steady_clock).
+// Однопоточный авторитарный сервер: единый event loop.
+// В наборе ожидания: слушающий TCP-сокет, все клиентские TCP-fd, один
+// UDP-сокет. Ожидание — maze::net::wait_events (poll на POSIX, select на
+// Windows), таймаут — до ближайшего тика 30 Гц (steady_clock).
 // Никаких блокировок: один поток, все состояния меняются только здесь.
 #include <chrono>
 #include <cstdint>
@@ -10,8 +11,7 @@
 #include <string>
 #include <vector>
 
-#include <poll.h>
-#include <sys/socket.h>  // ::accept
+#include "maze/net.h"   // net::PollEntry, net::accept_conn (переносимость)
 
 #include "achievements.h"
 #include "auth.h"
@@ -52,7 +52,7 @@ class GameServer {
 
   // ---------- event loop ----------
   // Перестройка poll-набора (порядок: listen, UDP, все TCP клиентов).
-  void rebuild_poll(std::vector<struct pollfd>& fds,
+  void rebuild_poll(std::vector<maze::net::PollEntry>& fds,
                     std::map<int, Connection*>& by_fd);
   void on_accept();                   // новое TCP-соединение
   void on_tcp_readable(Connection& c);// чтение + кадрирование + роутинг

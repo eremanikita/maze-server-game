@@ -46,8 +46,9 @@
 - **SFML 2.5/2.6 или SFML 3.x** (graphics/window/system) — только рендер и окно;
   различия версий спрятаны в `client/src/sfml_compat.h` (Ubuntu apt даёт 2.5/2.6,
   macOS Homebrew — 3.x; поддерживаются обе)
-- **Только базовые сокеты POSIX** (socket/bind/listen/accept/recv/send/poll) —
-  сетевые обёртки (`sf::TcpSocket`, asio и т.п.) не используются
+- **Только базовые сокеты** — POSIX (socket/bind/listen/accept/recv/send/poll)
+  на Linux/macOS и Winsock2 (WSAStartup/select) на Windows; сетевые обёртки
+  (`sf::TcpSocket`, asio и т.п.) не используются
 
 ## Сборка
 
@@ -72,6 +73,39 @@ ctest --test-dir build --output-on-failure   # юнит-тесты
 Если команда `cmake` не найдена — см. таблицу выше, пакет так и называется
 `cmake`. Каталог сборки: `build/`. Если SFML не найден, сервер и бот
 собираются без клиента (`-DMAZE_BUILD_CLIENT=OFF`).
+
+## Сборка на Windows (Windows 10+)
+
+Кодовая база переносима: различия сокетов спрятаны в `maze::net`
+(`net.h`/`net.cpp` — Winsock2 + select вместо poll, ленивый WSAStartup),
+клиент работает и с SFML 2.6, и с SFML 3. Весь проект (включая клиент)
+проверен кросс-компиляцией под MinGW-w64 — 0 ошибок и предупреждений.
+
+**Способ 1 — MSYS2/MinGW (рекомендуется):**
+
+```bash
+pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-sfml
+cd maze-race
+cmake -B build -G "MinGW Makefiles"
+cmake --build build -j
+ctest --test-dir build          # юнит-тесты
+```
+
+**Способ 2 — Visual Studio + vcpkg:**
+
+```powershell
+vcpkg install sfml:x64-windows
+cmake -B build -DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake
+cmake --build build --config Release
+```
+
+**Способ 3 — официальные сборки SFML:** распакуйте пакет с сайта SFML
+(`vc2022` для MSVC или `gcc ... mingw` для MinGW) и укажите путь:
+`cmake -B build -DCMAKE_PREFIX_PATH=<путь-к-распакованному-SFML>`.
+
+Запуск тот же: `build\server\maze_server.exe`,
+`build\client\maze_client.exe --host 127.0.0.1 --nick Игрок`,
+`build\bot\maze_bot.exe` (бинари в подкаталогах `build/`).
 
 ## Запуск
 

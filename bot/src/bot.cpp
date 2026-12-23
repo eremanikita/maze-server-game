@@ -6,8 +6,6 @@
 #include <cstdio>
 #include <cstring>
 
-#include <poll.h>
-
 namespace bot {
 
 namespace {
@@ -221,22 +219,18 @@ void Bot::finish() {
 // ---------------- приём ----------------
 
 void Bot::poll_once(int wait_ms) {
-  struct pollfd fds[2];
+  maze::net::PollEntry fds[2];
   int n = 0;
   fds[n].fd = tcp_fd_;
-  fds[n].events = POLLIN | POLLHUP | POLLERR;
-  fds[n].revents = 0;
   ++n;
   if (udp_fd_ >= 0) {
     fds[n].fd = udp_fd_;
-    fds[n].events = POLLIN;
-    fds[n].revents = 0;
     ++n;
   }
-  const int rc = ::poll(fds, static_cast<nfds_t>(n), wait_ms);
-  if (rc <= 0) return;
-  if (fds[0].revents != 0) drain_tcp();
-  if (n == 2 && fds[1].revents != 0) drain_udp();
+  std::string err;
+  if (maze::net::wait_events(fds, static_cast<size_t>(n), wait_ms, err) <= 0) return;
+  if (fds[0].readable || fds[0].error) drain_tcp();
+  if (n == 2 && (fds[1].readable || fds[1].error)) drain_udp();
 }
 
 void Bot::drain_tcp() {

@@ -1,8 +1,6 @@
 #include "net_client.h"
 
-#include <cerrno>
 #include <cstring>
-#include <poll.h>
 #include <utility>
 
 #include "maze/version.h"
@@ -18,7 +16,7 @@ bool NetClient::connect(const std::string& host, uint16_t tcpPort, uint16_t udpP
   if (tcp < 0) return false;
   // tcp_connect возвращает НЕблокирующий fd, а send_all() не ждёт доступности
   // записи (EAGAIN для него ошибка). Переводим сокет в блокирующий режим:
-  // поток отправляет только после POLLOUT, чтение — только после POLLIN,
+  // поток отправляет только после готовности записи, чтение — чтения,
   // так что long-blocking здесь невозможен, а send_all допишет остаток.
   maze::net::set_nonblock(tcp, false);
   const int udp = maze::net::udp_socket(0, err);
@@ -203,24 +201,22 @@ void NetClient::run() {
       }
     }
 
-    // 2. Ожидание событий на обоих сокетах; запись — только при наличии кадров.
-    pollfd fds[2];
+    // 2. Ожидание событий (poll на POSIX / select на Windows);
+    //    запись — только при наличии кадров к отправке.
+    maze::net::PollEntry fds[2];
     fds[0].fd = tcpFd_;
-    fds[0].events = POLLIN | (tcpPending.empty() ? 0 : POLLOUT);
-    fds[0].revents = 0;
+    fds[0].wantWrite = !tcpPending.empty();
     fds[1].fd = udpFd_;
-    fds[1].events = POLLIN;
-    fds[1].revents = 0;
-    const int rc = ::poll(fds, 2, 100);
+    std::string perr;
+    const int rc = maze::net::wait_events(fds, 2, 100, perr);
     if (rc < 0) {
-      if (errno == EINTR) continue;
-      fail(std::string("poll: ") + std::strerror(errno));
+      fail("poll: " + perr);
       break;
     }
     if (rc == 0) continue;
 
     // 3. Отправка TCP-кадров (fd блокирующий, POLLOUT гарантирует место).
-    if (!tcpPending.empty() && (fds[0].revents & POLLOUT)) {
+    if (!tcpPending.empty() && fds[0].writable) {
       bool ok = true;
       while (!tcpPending.empty()) {
         const OutFrame& f = tcpPending.front();
@@ -237,15 +233,15 @@ void NetClient::run() {
     }
 
     // 4. Ошибки сокета.
-    if (fds[0].revents & (POLLERR | POLLNVAL)) {
+    if (fds[0].error) {
       fail("сокет TCP в ошибке");
       break;
     }
 
     // 5. Чтение TCP: POLLIN (+POLLHUP — сначала дочитываем данные).
-    if (fds[0].revents & (POLLIN | POLLHUP)) {
+    if (fds[0].readable) {
       std::string e;
-      const ssize_t n = maze::net::recv_some(tcpFd_, rbuf.data(), rbuf.size(), e);
+      const maze::net::ssize n = maze::net::recv_some(tcpFd_, rbuf.data(), rbuf.size(), e);
       if (n > 0) {
         acc.feed(rbuf.data(), static_cast<size_t>(n));
         maze::Frame f;
@@ -266,7 +262,7 @@ void NetClient::run() {
     }
 
     // 6. Чтение UDP: вычитываем все накопившиеся датаграммы.
-    if (fds[1].revents & POLLIN) {
+    if (fds[1].readable) {
       for (;;) {
         std::vector<uint8_t> dg;
         maze::net::UdpPeer peer;

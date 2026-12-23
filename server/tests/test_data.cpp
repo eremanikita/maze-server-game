@@ -35,8 +35,8 @@ std::string temp_dir() {
   static int counter = 0;
   const auto ticks = std::chrono::steady_clock::now().time_since_epoch().count();
   auto base = std::filesystem::temp_directory_path();
-  std::string dir = base / ("maze_server_tests_" + std::to_string(ticks) +
-                            "_" + std::to_string(++counter));
+  std::string dir = (base / ("maze_server_tests_" + std::to_string(ticks) +
+                             "_" + std::to_string(++counter))).string();
   std::error_code ec;
   std::filesystem::create_directories(dir, ec);
   CHECK(!ec);

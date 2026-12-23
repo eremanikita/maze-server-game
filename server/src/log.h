@@ -8,11 +8,18 @@
 namespace srv {
 
 // Печатает "[ЧЧ:ММ:СС] сообщение\n" в stdout и сбрасывает буфер.
-inline void slog(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((format(printf, 1, 2)))
+#endif
+inline void slog(const char* fmt, ...);
 inline void slog(const char* fmt, ...) {
   std::time_t t = std::time(nullptr);
   std::tm tm{};
+#ifdef _WIN32
+  localtime_s(&tm, &t);    // порядок аргументов обратный localtime_r
+#else
   localtime_r(&t, &tm);
+#endif
   std::printf("[%02d:%02d:%02d] ", tm.tm_hour, tm.tm_min, tm.tm_sec);
   va_list ap;
   va_start(ap, fmt);

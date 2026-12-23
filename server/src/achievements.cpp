@@ -26,6 +26,7 @@ bool AchievementsDb::load(const std::string& path) {
   if (!f) return true;  // нет файла — пусто
   std::string line;
   while (std::getline(f, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();  // CRLF-файл
     if (line.empty() || line[0] == '#') continue;
     auto sp = line.find(' ');
     if (sp == std::string::npos) continue;

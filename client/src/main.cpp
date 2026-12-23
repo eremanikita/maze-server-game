@@ -6,6 +6,8 @@
 #include <string>
 
 #include "app.h"
+
+#include "maze/net.h"
 #include "maze/version.h"
 
 namespace {
@@ -124,6 +126,13 @@ int main(int argc, char** argv) {
   // Ник по умолчанию для сетевого самотеста (требуется HELLO).
   if (opts.selftestFrames >= 0 && !opts.host.empty() && opts.nick.empty()) {
     opts.nick = "selftester";
+  }
+
+  // Сокеты: WSAStartup на Windows (на POSIX — no-op).
+  std::string sock_err;
+  if (!maze::net::init(sock_err)) {
+    std::fprintf(stderr, "maze_client: сокеты недоступны: %s\n", sock_err.c_str());
+    return 1;
   }
 
   client::App app(opts);
